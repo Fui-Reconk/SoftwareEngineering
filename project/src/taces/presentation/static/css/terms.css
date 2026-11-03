@@ -1,0 +1,12 @@
+.terms-filter { max-width: 320px; margin-bottom: 16px; }
+.terms-message { margin: 0 0 16px; }
+.terms-table th:first-child, .terms-table td:first-child { width: 50%; }
+.terms-table th:nth-child(2), .terms-table td:nth-child(2) { width: 20%; }
+.terms-table th:last-child, .terms-table td:last-child { width: 30%; }
+.terms-action-note { display: block; margin-top: 4px; color: var(--muted); font-size: var(--fs-small); }
+@media (max-width: 600px) {
+  .terms-table { min-width: 0; }
+  .terms-table th:first-child, .terms-table td:first-child { width: 42%; }
+  .terms-table th:nth-child(2), .terms-table td:nth-child(2) { width: 23%; }
+  .terms-table th:last-child, .terms-table td:last-child { width: 35%; }
+}

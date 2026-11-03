@@ -76,10 +76,10 @@ test('admin has account management, configuration and audit destinations without
   const nav = view.elements.get('staffNav');
   assert.equal(nav.hidden, false);
   assert.deepEqual(nav.children.map((link) => [link.textContent, link.href]), [
-    ['账号管理', '/admin/accounts'], ['课程管理', '/admin/courses'],
+    ['账号管理', '/admin/accounts'], ['学期管理', '/admin/terms'], ['课程管理', '/admin/courses'],
     ['隐私参数', '/admin/config'], ['查询留痕', '/admin/audit'],
   ]);
-  assert.equal(nav.children[3].attributes['aria-current'], 'page');
+  assert.equal(nav.children[4].attributes['aria-current'], 'page');
   assert.equal(view.elements.get('courseSection').hidden, true);
   assert.equal(view.csrf.content, 'test-csrf');
 });
@@ -102,6 +102,11 @@ test('account management is marked as the current destination for an admin', asy
 
 test('course management is marked as the current destination for an admin', async () => {
   const view = await render('admin', { pathname: '/admin/courses' });
+  assert.equal(view.elements.get('staffNav').children[2].attributes['aria-current'], 'page');
+});
+
+test('term management is marked as the current destination for an admin', async () => {
+  const view = await render('admin', { pathname: '/admin/terms' });
   assert.equal(view.elements.get('staffNav').children[1].attributes['aria-current'], 'page');
 });
 

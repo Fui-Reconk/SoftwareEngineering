@@ -84,6 +84,9 @@ metadata.db（main） + identity.db + evaluation.db
 | GET /api/courses | 管理员或教师 | 管理员读全部元信息，教师只读本人课程 |
 | GET /api/courses/<course_id> | 管理员或该课程教师 | 单课元信息，跨教师访问拒绝 |
 | GET /api/admin/courses | 管理员 | 课程元信息、截止时间与评分维度，不返回评价码 |
+| GET /api/admin/terms | 管理员 | 规范学期、各学期课程数及历史学期统计 |
+| POST /api/admin/terms | 管理员+CSRF | 创建或复用学期 |
+| DELETE /api/admin/terms/<term> | 管理员+CSRF | 删除无关联课程的学期 |
 | POST /api/admin/courses | 管理员+CSRF | 创建课程、维度、窗口与每课预算，201 |
 | PATCH /api/admin/courses/<course_id> | 管理员+CSRF | 修改课程名/学期/归属/截止时间 |
 | POST /api/admin/courses/<course_id>/evaluation-codes | 管理员+CSRF | 批量发码，201；只此响应可得明文 |
@@ -257,7 +260,7 @@ node --test tests/js/board.test.cjs tests/js/config.test.cjs tests/js/evaluate.t
 ## 12. 课程与评价码管理（第2b片）
 
 管理员可在课程页面创建课程并发码，也可通过API操作。GET /api/admin/courses仅允许管理员读取课程元信息、截止时间和维度，不返回评价码。创建前须有启用的teacher账号；POST /api/admin/courses的JSON字段为course_id/name/teacher_id/term，可选closes_at（UTC Unix秒）和dimensions=[{name,weight}]。
-course_id允许1–64位英文字母、数字、点、短横线、下划线；课程名至多200字符。新学期为四位自然年份加春/秋，如2026秋；课程管理下拉框可选择或新建学期。`GET /api/admin/terms` 列表和 `POST /api/admin/terms` 创建均仅限管理员；后者接受整数year与春/秋season，重复创建复用原条目。历史学期不改写，课程其他字段仍可编辑。默认窗口7天，默认三个等权维度：教学内容/教学方法/考核方式。
+course_id允许1–64位英文字母、数字、点、短横线、下划线；课程名至多200字符。新学期为四位自然年份加春/秋，如2026秋；课程管理单框支持搜索、主动选择或新建学期。`GET /api/admin/terms` 返回规范学期、当前课程数及未登记的历史学期；`POST /api/admin/terms` 接受整数year与春/秋season，重复创建复用原条目。`DELETE /api/admin/terms/<term>` 仅删除无关联课程的学期，有课程时返回409；判断、删除和审计处于同一写事务。历史学期不改写，课程其他字段仍可编辑。默认窗口7天，默认三个等权维度：教学内容/教学方法/考核方式。
 维度数量1–10、名称唯一、正权重合计为1；不支持在已有课程中隐式更换维度。PATCH支持name/teacher_id/term/closes_at，closes_at=0立即关闭。
 发码POST /api/admin/courses/<id>/evaluation-codes，JSON为count（1–1000）与可选expires_at（不晚于课程截止）。返回codes数组，每码128位熵、32位小写十六进制，仅响应可得明文，数据库只留SHA256摘要。
 创建/转移/发码均管理员权限+CSRF，写入与审计同一事务；当前/api/courses原字段不加别名。发码不记录学生姓名或把码关联到评价记录，分发由管理员离线完成。

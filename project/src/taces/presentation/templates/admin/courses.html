@@ -60,10 +60,23 @@
           <span class="field-label">课程名称</span>
           <input class="input" id="courseName" type="text" maxlength="200" required>
         </label>
-        <label class="field">
-          <span class="field-label">学期</span>
-          <select class="input" id="courseTerm" required></select>
-        </label>
+        <div class="field">
+          <label class="field-label" for="courseTermInput">学期</label>
+          <div class="term-combobox" id="courseTermPicker">
+            <input class="input" id="courseTermInput" type="text" role="combobox" aria-autocomplete="list"
+                   aria-expanded="false" aria-controls="courseTermOptions" aria-haspopup="listbox"
+                   placeholder="输入年份或春、秋搜索" autocomplete="off" required>
+            <button class="term-combobox-toggle" id="courseTermToggle" type="button" tabindex="-1"
+                    aria-label="展开学期列表" aria-expanded="false" aria-controls="courseTermOptions">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+            </button>
+            <div class="term-combobox-popup" id="courseTermPopup" hidden>
+              <p class="caption term-combobox-empty" id="courseTermSearchEmpty" role="status" hidden>没有匹配的学期，可选择新建学期。</p>
+              <ul id="courseTermOptions" role="listbox" aria-label="学期选项"></ul>
+            </div>
+          </div>
+          <input id="courseTerm" type="hidden">
+        </div>
         <p class="caption" id="courseTermLegacy" hidden></p>
         <p class="caption" id="termCreateStatus" role="status" hidden></p>
         <fieldset class="term-create-fields" id="termCreateFields" hidden disabled>

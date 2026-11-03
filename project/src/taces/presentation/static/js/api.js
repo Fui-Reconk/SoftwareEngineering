@@ -109,5 +109,6 @@ window.API = (() => {
       : fromServer(path, 'GET', undefined, 'metadata'),
     post: (path, body) => request('POST', path, body),
     patch: (path, body) => request('PATCH', path, body),
+    delete: (path) => request('DELETE', path),
   };
 })();

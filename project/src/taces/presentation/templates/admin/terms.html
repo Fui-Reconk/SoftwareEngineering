@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}学期管理 · TACES{% endblock %}
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/accounts.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/terms.css') }}">
+{% endblock %}
+{% block content %}
+<div class="title-row"><div><h1>学期管理</h1></div></div>
+<p class="form-error accounts-message" id="termDenied" role="alert" hidden>当前账号没有管理权限。</p>
+<div id="termWorkspace" hidden>
+  <section class="accounts-list" aria-labelledby="termsListTitle">
+    <header class="accounts-section-head">
+      <h2 id="termsListTitle">学期列表</h2>
+      <button class="btn primary accounts-create" type="button" id="termCreate" disabled>新建学期</button>
+    </header>
+    <label class="field terms-filter"><span class="field-label">搜索学期</span>
+      <input class="input" id="termFilter" type="search" placeholder="输入年份或春、秋筛选" autocomplete="off">
+    </label>
+    <p class="accounts-saved terms-message" id="termSaved" role="status" hidden></p>
+    <p class="form-error terms-message" id="termActionError" role="alert" hidden></p>
+    <div class="accounts-table-wrap">
+      <table class="accounts-table terms-table">
+        <thead><tr><th scope="col">学期</th><th scope="col">课程总数</th><th scope="col">操作</th></tr></thead>
+        <tbody id="termRows"></tbody>
+      </table>
+    </div>
+    <p class="accounts-list-note" id="termsEmpty" hidden></p>
+    <p class="accounts-list-note" id="termsLoading" role="status" hidden>正在加载学期…</p>
+    <p class="form-error accounts-list-note" id="termsError" role="alert" hidden></p>
+    <div class="accounts-list-actions"><button class="btn" type="button" id="termsRetry" hidden>重试</button></div>
+  </section>
+
+  <dialog class="accounts-dialog" id="termDialog" aria-labelledby="termDialogTitle">
+    <div class="accounts-dialog-head">
+      <h2 id="termDialogTitle" tabindex="-1">新建学期</h2>
+      <button class="btn ghost accounts-dialog-close" type="button" id="termClose" aria-label="关闭弹窗">关闭</button>
+    </div>
+    <form class="accounts-form" id="termForm">
+      <fieldset id="termFields">
+        <label class="field"><span class="field-label">年份</span>
+          <input class="input" id="termYear" type="number" min="1" max="9999" step="1" inputmode="numeric" required>
+        </label>
+        <label class="field"><span class="field-label">季节</span>
+          <select class="input" id="termSeason" required>
+            <option value="">请选择</option><option value="春">春季</option><option value="秋">秋季</option>
+          </select>
+        </label>
+        <p class="form-error" id="termFormError" role="alert" hidden></p>
+        <div class="accounts-form-actions">
+          <button class="btn primary" type="submit">创建学期</button>
+          <button class="btn" id="termCancel" type="button">取消</button>
+        </div>
+      </fieldset>
+    </form>
+  </dialog>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/pages/terms.js') }}"></script>{% endblock %}

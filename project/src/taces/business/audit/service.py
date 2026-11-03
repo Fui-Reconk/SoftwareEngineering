@@ -12,7 +12,8 @@ from taces.business.timezone import SHANGHAI, shanghai_stamp
 
 ACTIONS = {"account.create": "创建账号", "account.update": "修改账号", "account.password": "修改密码",
            "auth.login": "登录", "auth.logout": "退出登录", "access.denied": "拒绝访问",
-           "course.create": "创建课程", "course.update": "修改课程", "codes.issue": "发行评价码", "term.create": "创建学期",
+           "course.create": "创建课程", "course.update": "修改课程", "codes.issue": "发行评价码",
+           "term.create": "创建学期", "term.delete": "删除学期",
            "statistics.publish": "发布统计", "statistics.read": "读取统计", "statistics.refused": "暂缓发布",
            "privacy.configure": "修改隐私参数", "export.csv": "导出CSV", "export.pdf": "导出PDF"}
 
@@ -95,7 +96,7 @@ class AuditService:
             for row in rows[:limit]:
                 action, _, target = row["action"].partition(":")
                 account_target = target if action in {"account.create", "account.update", "account.password"} else ""
-                term_target = target if action == "term.create" and re.fullmatch(r"(?!0000)[0-9]{4}[春秋]", target) else ""
+                term_target = target if action in {"term.create", "term.delete"} and re.fullmatch(r"(?!0000)[0-9]{4}[春秋]", target) else ""
                 account_change = None
                 if action == "account.update" and row["stat_type"]:
                     try:

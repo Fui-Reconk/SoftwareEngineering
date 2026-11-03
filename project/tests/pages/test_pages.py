@@ -117,10 +117,20 @@ def test_config_page_names_three_parameters_and_their_scope(app):
 
 def test_course_form_selects_or_creates_a_structured_term(app):
     body = app.test_client().get('/admin/courses').get_data(as_text=True)
-    assert re.search(r'<select\b[^>]*id="courseTerm"[^>]*required', body)
+    assert re.search(r'<input\b[^>]*id="courseTermInput"[^>]*role="combobox"', body)
+    assert 'id="courseTermOptions"' in body and 'role="listbox"' in body
     assert re.search(r'<input\b[^>]*id="termYear"[^>]*type="number"', body)
     assert re.search(r'<select\b[^>]*id="termSeason"', body)
     assert 'id="termCreateButton"' in body
+
+
+def test_term_management_page_renders_list_search_and_create_dialog(app):
+    response = app.test_client().get('/admin/terms')
+    assert response.status_code == 200
+    body = response.get_data(as_text=True)
+    assert '学期管理' in body and '课程总数' in body
+    assert 'id="termRows"' in body and 'id="termFilter"' in body
+    assert 'id="termDialog"' in body and 'js/pages/terms.js' in body
 
 
 def test_admin_account_page_provides_management_form_and_list(app):

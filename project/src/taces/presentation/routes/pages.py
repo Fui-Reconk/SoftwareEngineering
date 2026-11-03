@@ -53,6 +53,11 @@ def admin_accounts():
     return render_template("admin/accounts.html", shell="staff")
 
 
+@pages.get("/admin/terms")
+def admin_terms():
+    return render_template("admin/terms.html", shell="staff")
+
+
 @pages.get("/admin/courses")
 def admin_courses():
     return render_template("admin/courses.html", shell="staff")

@@ -2,6 +2,16 @@
 .course-name, .course-identifier { display: block; }
 .course-identifier { margin-top: 4px; color: var(--muted); font-size: var(--fs-small); }
 .courses-account-link { margin-top: -10px; justify-self: start; }
+.term-combobox { position: relative; min-width: 0; }
+.term-combobox > .input { width: 100%; padding-right: 42px; }
+.term-combobox-toggle { position: absolute; top: 2px; right: 2px; width: 38px; height: calc(100% - 4px); padding: 9px; border: 0; border-radius: var(--radius-control); background: transparent; cursor: pointer; }
+.term-combobox-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.term-combobox-popup { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; right: 0; max-height: min(240px, 45vh); overflow: auto; border: 1px solid var(--control); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 20px rgba(4, 39, 42, .14); }
+.term-combobox-popup.opens-up { top: auto; bottom: calc(100% + 4px); }
+.term-combobox-option { padding: 10px 12px; overflow-wrap: anywhere; cursor: pointer; }
+.term-combobox-option:hover, .term-combobox-option.is-active { background: var(--raised); }
+.term-combobox-option.is-new { border-top: 1px solid var(--rule); color: #00635f; }
+.term-combobox-empty { padding: 10px 12px; }
 .accounts-form .term-create-fields { gap: 12px; padding: 12px; border-radius: 8px; background: var(--raised); }
 .term-create-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .term-create-fields .btn { min-height: 40px; }

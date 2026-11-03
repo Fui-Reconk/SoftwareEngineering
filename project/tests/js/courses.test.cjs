@@ -12,15 +12,21 @@ const disabledTeacher = { user_id: 'teacher-3', username: 'disabled', display_na
 
 function node() {
   let text = '';
+  const classes = new Set();
   return {
-    children: [], events: {}, attributes: {}, hidden: false, disabled: false, open: false, checked: false, value: '',
+    children: [], events: {}, attributes: {}, dataset: {}, hidden: false, disabled: false, open: false, checked: false, value: '',
+    style: {}, classList: { toggle(name, active) { if (active) classes.add(name); else classes.delete(name); },
+      contains(name) { return classes.has(name); } },
     get textContent() { return text; },
     set textContent(value) { text = value; this.children = []; },
     append(...children) { this.children.push(...children); },
     appendChild(child) { this.children.push(child); },
     addEventListener(name, handler) { this.events[name] = handler; },
     setAttribute(name, value) { this.attributes[name] = value; },
+    removeAttribute(name) { delete this.attributes[name]; },
     focus() { this.focused = true; },
+    scrollIntoView() {},
+    getBoundingClientRect() { return this.bounds || { top: 100, bottom: 140 }; },
     remove() { this.removed = true; },
     showModal() { this.open = true; },
     close() { if (this.open) { this.open = false; this.events.close?.(); } },
@@ -39,6 +45,7 @@ async function render({ role = 'admin', accounts = [activeTeacher, secondTeacher
   const requests = [];
   const redirects = [];
   const windowEvents = {};
+  const documentEvents = {};
   function element(id) {
     if (!elements.has(id)) elements.set(id, node());
     return elements.get(id);
@@ -46,6 +53,8 @@ async function render({ role = 'admin', accounts = [activeTeacher, secondTeacher
   ['courseClosesAt', 'courseUseCustom', 'courseDimensionRows', 'courseDimensionSummary',
    'courseAddDimension', 'codeDialog', 'codeForm', 'codeCount', 'codeValues', 'codeResult',
    'codeClose', 'codeCopy', 'codeDownload'].forEach(element);
+  element('courseDialog').bounds = { top: 0, bottom: 768 };
+  element('courseTermPicker').bounds = { top: 150, bottom: 190 };
   const api = {
     async get(route) {
       requests.push({ method: 'GET', route });
@@ -91,8 +100,9 @@ async function render({ role = 'admin', accounts = [activeTeacher, secondTeacher
     },
   };
   const context = vm.createContext({
-    document: { getElementById: element, createElement: node },
-    window: { SHELL: { ready: Promise.resolve({ account: { role } }) }, API: api,
+    document: { getElementById: element, createElement: node,
+      addEventListener(name, handler) { documentEvents[name] = handler; } },
+    window: { innerHeight: 768, SHELL: { ready: Promise.resolve({ account: { role } }) }, API: api,
       location: { replace(url) { redirects.push(url); } },
       confirm() { return false; }, addEventListener(name, handler) { windowEvents[name] = handler; },
       navigator: { clipboard: { async writeText() {} } } },
@@ -101,7 +111,7 @@ async function render({ role = 'admin', accounts = [activeTeacher, secondTeacher
   vm.runInContext(readFileSync(script, 'utf8'), context);
   await tick();
   await tick();
-  return { elements, requests, redirects, windowEvents,
+  return { elements, requests, redirects, windowEvents, documentEvents, window: context.window,
     async submit() { await element('courseForm').events.submit({ preventDefault() {} }); await tick(); },
     async issue() { await element('codeForm').events.submit({ preventDefault() {} }); await tick(); },
     async click(id) { await element(id).events.click(); await tick(); } };
@@ -109,6 +119,13 @@ async function render({ role = 'admin', accounts = [activeTeacher, secondTeacher
 
 function editButton(view, index = 0) {
   return view.elements.get('courseRows').children[index].children[3].children[0];
+}
+
+function chooseTerm(view, value) {
+  view.elements.get('courseTermInput').events.focus();
+  const option = view.elements.get('courseTermOptions').children.find(item => item.dataset.value === value);
+  assert.ok(option, `missing term option ${value}`);
+  option.events.click();
 }
 
 test('admin can create a course assigned to an active teacher', async () => {
@@ -131,13 +148,126 @@ test('admin can create a course assigned to an active teacher', async () => {
   assert.equal(view.elements.get('courseSaved').hidden, false);
 });
 
+test('one combobox shows all substring matches and requires an explicit choice', async () => {
+  const view = await render({ terms: ['2028秋', '2026春', '2026秋', '2025春'] });
+  await view.click('courseCreate');
+  const input = view.elements.get('courseTermInput');
+  input.value = '2026';
+  input.events.input();
+  assert.equal(view.elements.get('courseTermPopup').hidden, false);
+  assert.deepEqual(view.elements.get('courseTermOptions').children.map(item => item.dataset.value),
+    ['2026春', '2026秋', '__new__']);
+  assert.equal(view.elements.get('courseTerm').value, '');
+  view.elements.get('courseTermOptions').children[1].events.click();
+  assert.equal(view.elements.get('courseTerm').value, '2026秋');
+  assert.equal(input.value, '2026秋');
+  assert.equal(view.elements.get('courseTermPopup').hidden, true);
+});
+
+test('Enter never chooses a suggestion until the user navigates to it', async () => {
+  const view = await render({ terms: ['2028秋', '2026秋'] });
+  editButton(view).events.click();
+  view.elements.get('courseName').value = '尚未保存的修改';
+  const input = view.elements.get('courseTermInput');
+  input.value = '2028';
+  input.events.input();
+  let prevented = false;
+  input.events.keydown({ key: 'Enter', preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(view.elements.get('courseTerm').value, '');
+  assert.equal(view.elements.get('courseDialog').open, true);
+  assert.equal(view.requests.some(item => item.method === 'PATCH'), false);
+  input.events.keydown({ key: 'ArrowDown', preventDefault() {} });
+  input.events.keydown({ key: 'Enter', preventDefault() {} });
+  assert.equal(view.elements.get('courseTerm').value, '2028秋');
+});
+
+test('combobox does not intercept input-method composition keys', async () => {
+  const view = await render();
+  await view.click('courseCreate');
+  const input = view.elements.get('courseTermInput');
+  input.value = '春';
+  input.events.input();
+  for (const event of [{ key: 'Enter', isComposing: true }, { key: 'ArrowDown', isComposing: true },
+    { key: 'Enter', keyCode: 229 }]) {
+    let prevented = false;
+    input.events.keydown({ ...event, preventDefault() { prevented = true; } });
+    assert.equal(prevented, false);
+  }
+  assert.equal(view.elements.get('courseTerm').value, '');
+});
+
+test('losing input focus to the list scrollbar keeps options open; outside clicks close them', async () => {
+  const view = await render();
+  await view.click('courseCreate');
+  const picker = view.elements.get('courseTermPicker');
+  picker.contains = () => false;
+  view.elements.get('courseTermInput').events.focus();
+  picker.events.focusout?.({ relatedTarget: null });
+  assert.equal(view.elements.get('courseTermPopup').hidden, false);
+  view.documentEvents.pointerdown({ target: {} });
+  assert.equal(view.elements.get('courseTermPopup').hidden, true);
+});
+
+test('moving focus after scrollbar interaction closes the option list', async () => {
+  const view = await render();
+  await view.click('courseCreate');
+  const picker = view.elements.get('courseTermPicker');
+  picker.contains = target => target === view.elements.get('courseTermInput');
+  view.elements.get('courseTermInput').events.focus();
+  view.documentEvents.focusin({ target: view.elements.get('courseDialog') });
+  assert.equal(view.elements.get('courseTermPopup').hidden, false);
+  view.documentEvents.focusin({ target: view.elements.get('courseName') });
+  assert.equal(view.elements.get('courseTermPopup').hidden, true);
+});
+
+test('Escape after scrollbar interaction closes only the options, not the course form', async () => {
+  const view = await render();
+  await view.click('courseCreate');
+  view.elements.get('courseTermInput').events.focus();
+  let prevented = false;
+  view.elements.get('courseDialog').events.cancel({ preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(view.elements.get('courseTermPopup').hidden, true);
+  assert.equal(view.elements.get('courseDialog').open, true);
+});
+
+test('the option popup fits inside a short dialog and opens upward when needed', async () => {
+  const view = await render();
+  view.window.innerHeight = 320;
+  view.elements.get('courseDialog').bounds = { top: 16, bottom: 304 };
+  view.elements.get('courseTermPicker').bounds = { top: 140, bottom: 180 };
+  await view.click('courseCreate');
+  view.elements.get('courseTermInput').events.focus();
+  const popup = view.elements.get('courseTermPopup');
+  assert.match(popup.style.maxHeight, /112px/);
+  assert.equal(popup.classList.contains('opens-up'), false);
+  view.elements.get('courseTermPicker').bounds = { top: 250, bottom: 290 };
+  view.windowEvents.resize();
+  assert.equal(popup.classList.contains('opens-up'), true);
+});
+
+test('legacy and canonical matches are both offered without changing the old value automatically', async () => {
+  const view = await render({ terms: ['2026秋'], courses: [{ course_id: 'c1', name: '旧课', teacher_id: 'teacher-1',
+    term: '2026秋（合成演示）', closes_at: 0, dimensions: [] }] });
+  editButton(view).events.click();
+  const input = view.elements.get('courseTermInput');
+  input.value = '2026秋';
+  input.events.input();
+  assert.deepEqual(view.elements.get('courseTermOptions').children.map(item => item.dataset.value),
+    ['__legacy__', '2026秋', '__new__']);
+  assert.equal(view.elements.get('courseTermSearchEmpty').hidden, true);
+  input.events.keydown({ key: 'Enter', preventDefault() {} });
+  assert.equal(view.elements.get('courseTerm').value, '');
+  view.elements.get('courseTermOptions').children[0].events.click();
+  assert.equal(view.elements.get('courseTerm').value, '__legacy__');
+});
+
 test('admin can create a reusable term from the course selector', async () => {
   const view = await render();
   await view.click('courseCreate');
   const term = view.elements.get('courseTerm');
-  assert.deepEqual(term.children.map(option => option.value), ['', '2026秋', '__new__']);
-  term.value = '__new__';
-  term.events.change();
+  chooseTerm(view, '__new__');
   assert.equal(view.elements.get('termCreateFields').hidden, false);
   view.elements.get('termYear').value = '2029';
   view.elements.get('termSeason').value = '春';
@@ -149,15 +279,26 @@ test('admin can create a reusable term from the course selector', async () => {
   assert.equal(view.elements.get('termCreateFields').hidden, true);
   await view.click('courseCancel');
   await view.click('courseCreate');
-  assert.ok(term.children.some(option => option.value === '2029春'));
+  view.elements.get('courseTermInput').events.focus();
+  assert.ok(view.elements.get('courseTermOptions').children.some(option => option.dataset.value === '2029春'));
+});
+
+test('creating from a search carries the typed year and season without submitting automatically', async () => {
+  const view = await render();
+  await view.click('courseCreate');
+  const input = view.elements.get('courseTermInput');
+  input.value = '2031秋';
+  input.events.input();
+  view.elements.get('courseTermOptions').children[0].events.click();
+  assert.equal(view.elements.get('termYear').value, '2031');
+  assert.equal(view.elements.get('termSeason').value, '秋');
+  assert.equal(view.requests.some(item => item.route === '/api/admin/terms' && item.method === 'POST'), false);
 });
 
 test('term creation rejects an invalid year or missing season without sending a request', async () => {
   const view = await render();
   await view.click('courseCreate');
-  const term = view.elements.get('courseTerm');
-  term.value = '__new__';
-  term.events.change();
+  chooseTerm(view, '__new__');
   view.elements.get('termYear').value = '0';
   view.elements.get('termSeason').value = '春';
   await view.click('termCreateButton');
@@ -174,8 +315,7 @@ test('a pending term creation cannot be repeated or dismissed', async () => {
   const view = await render({ termWait: new Promise(resolve => { release = resolve; }) });
   await view.click('courseCreate');
   const term = view.elements.get('courseTerm');
-  term.value = '__new__';
-  term.events.change();
+  chooseTerm(view, '__new__');
   view.elements.get('termYear').value = '2030';
   view.elements.get('termSeason').value = '秋';
   const pending = view.click('termCreateButton');
@@ -192,9 +332,7 @@ test('a pending term creation cannot be repeated or dismissed', async () => {
 test('an interrupted term creation leaves the form available for retry', async () => {
   const view = await render({ termFailure: { status: 0 } });
   await view.click('courseCreate');
-  const term = view.elements.get('courseTerm');
-  term.value = '__new__';
-  term.events.change();
+  chooseTerm(view, '__new__');
   view.elements.get('termYear').value = '2030';
   view.elements.get('termSeason').value = '秋';
   await view.click('termCreateButton');
@@ -209,9 +347,7 @@ test('the course cannot be submitted while a new term has not been created', asy
   view.elements.get('courseId').value = 'new-course';
   view.elements.get('courseName').value = '课程';
   view.elements.get('courseTeacher').value = 'teacher-1';
-  const term = view.elements.get('courseTerm');
-  term.value = '__new__';
-  term.events.change();
+  chooseTerm(view, '__new__');
   await view.submit();
   assert.equal(view.requests.some(item => item.route === '/api/admin/courses' && item.method === 'POST'), false);
   assert.match(view.elements.get('courseFormError').textContent, /先创建/);
@@ -240,6 +376,19 @@ test('editing an empty legacy term can preserve it while changing other fields',
   view.elements.get('courseName').value = '新课名';
   await view.submit();
   assert.deepEqual(view.requests.find(item => item.method === 'PATCH').body, { name: '新课名' });
+});
+
+test('typing into an empty legacy term requires an explicit choice before saving', async () => {
+  const view = await render({ courses: [{ course_id: 'c1', name: '旧课', teacher_id: 'teacher-1',
+    term: '', closes_at: 0, dimensions: [] }] });
+  editButton(view).events.click();
+  view.elements.get('courseName').value = '尚未保存';
+  const input = view.elements.get('courseTermInput');
+  input.value = '2026';
+  input.events.input();
+  await view.submit();
+  assert.equal(view.requests.some(item => item.method === 'PATCH'), false);
+  assert.match(view.elements.get('courseFormError').textContent, /请选择/);
 });
 
 test('editing a course transfers only the changed teacher and refreshes the list', async () => {

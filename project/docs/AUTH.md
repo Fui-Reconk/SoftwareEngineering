@@ -66,8 +66,9 @@ JSON 接口拒绝未知字段和错误类型；账号响应不含密码散列或
 | `PATCH /api/admin/accounts/<user_id>` | 管理员 Cookie + CSRF 头；JSON：`username`、`display_name`、`role`、布尔 `is_active`、`password` 中至少一项 | `account` |
 | `GET /api/courses` | 管理员或教师 Cookie | `courses`，教师仅看到本人课程 |
 | `GET /api/admin/courses` | 管理员 Cookie | `courses`，含截止时间和维度设置 |
-| `GET /api/admin/terms` | 管理员 Cookie | `terms`，可复用的春/秋学期 |
+| `GET /api/admin/terms` | 管理员 Cookie | 可复用学期、课程数及历史学期统计 |
 | `POST /api/admin/terms` | 管理员 Cookie + CSRF 头；JSON：`year`、`season` | 新建或复用学期，返回 `term` 和 `created` |
+| `DELETE /api/admin/terms/<term>` | 管理员 Cookie + CSRF 头 | 删除无关联课程的学期；有课程返回 409 |
 | `GET /api/courses/<course_id>` | 管理员或该课程教师 Cookie | `course`，不存在返回 404 |
 
 `account` 包含 `user_id`、登录账号 `username`、姓名 `display_name`、`role`、布尔 `is_active` 和整数 `created_at`；迁移的账号在补齐姓名前 `display_name` 为空字符串。

@@ -19,6 +19,12 @@
   const courseId = byId('courseId');
   const name = byId('courseName');
   const term = byId('courseTerm');
+  const termInput = byId('courseTermInput');
+  const termPicker = byId('courseTermPicker');
+  const termToggle = byId('courseTermToggle');
+  const termPopup = byId('courseTermPopup');
+  const termOptions = byId('courseTermOptions');
+  const termSearchEmpty = byId('courseTermSearchEmpty');
   const termLegacy = byId('courseTermLegacy');
   const termFields = byId('termCreateFields');
   const termYear = byId('termYear');
@@ -78,6 +84,9 @@
   let codeWindowClosed = true;
   let lastTerm = '';
   let termBeforeNew = '';
+  let optionItems = [];
+  let activeOption = -1;
+  let suppressTermFocus = false;
 
   function updateControls() {
     const busy = loading || saving || issuing || creatingTerm;
@@ -109,49 +118,182 @@
     termError.hidden = true;
   }
 
+  function normalizeTermSearch(value) {
+    return value.replace(/\s+/g, '').replace(/季/g, '').toLowerCase();
+  }
+
+  function termLabel(value) {
+    if (value === LEGACY_TERM && selected) return selected.term || '未设置（旧学期）';
+    return value === NEW_TERM ? '新建学期' : value;
+  }
+
+  function closeTermPopup() {
+    termPopup.hidden = true;
+    termInput.setAttribute('aria-expanded', 'false');
+    termToggle.setAttribute('aria-expanded', 'false');
+    termInput.removeAttribute('aria-activedescendant');
+    activeOption = -1;
+  }
+
+  function focusTermInput() {
+    suppressTermFocus = true;
+    termInput.focus();
+    suppressTermFocus = false;
+  }
+
   function populateTerms(value = '') {
-    term.textContent = '';
-    const addOption = (optionValue, label, disabled = false) => {
-      const option = document.createElement('option');
-      option.value = optionValue;
-      option.textContent = label;
-      option.disabled = disabled;
-      term.appendChild(option);
-    };
-    addOption('', '请选择学期', true);
-    if (selected && !canonicalTerm(selected.term)) {
-      addOption(LEGACY_TERM, `${selected.term || '未设置'}（旧学期）`);
-    } else if (selected && !terms.includes(selected.term)) {
-      addOption(selected.term, selected.term);
-    }
-    terms.forEach((item) => addOption(item, item));
-    addOption(NEW_TERM, '＋新建学期');
-    term.value = selected && !canonicalTerm(selected.term) && value === selected.term ? LEGACY_TERM : value;
-    lastTerm = term.value;
+    const legacy = selected && !canonicalTerm(selected.term);
+    const desired = legacy && value === selected.term ? LEGACY_TERM : value;
+    term.value = desired;
+    termInput.value = termLabel(desired);
+    lastTerm = desired;
     showNewTerm(false);
+    closeTermPopup();
     updateLegacyHint();
   }
 
-  term.addEventListener('change', () => {
+  function chooseTerm(value) {
     termStatus.hidden = true;
     formError.hidden = true;
-    if (term.value === NEW_TERM) {
+    if (value === NEW_TERM) {
+      const typed = termInput.value;
+      const yearMatch = /(?:^|[^0-9])([0-9]{4})(?![0-9])/.exec(typed);
+      const seasons = [...new Set(typed.match(/[春秋]/g) || [])];
       termBeforeNew = lastTerm;
-      termYear.value = String(new Date().getFullYear());
-      termSeason.value = '';
+      term.value = NEW_TERM;
+      termInput.value = termLabel(NEW_TERM);
+      termYear.value = yearMatch ? yearMatch[1] : String(new Date().getFullYear());
+      termSeason.value = seasons.length === 1 ? seasons[0] : '';
       showNewTerm(true);
+      closeTermPopup();
+      updateLegacyHint();
       termYear.focus();
-    } else {
-      lastTerm = term.value;
-      showNewTerm(false);
+      return;
     }
-    updateLegacyHint();
+    populateTerms(value);
+    focusTermInput();
+  }
+
+  function positionTermPopup() {
+    if (termPopup.hidden || !dialog.open) return;
+    const viewport = window.visualViewport;
+    const viewportTop = viewport?.offsetTop || 0;
+    const viewportHeight = viewport?.height || window.innerHeight;
+    const bounds = dialog.getBoundingClientRect();
+    const anchor = termPicker.getBoundingClientRect();
+    const top = Math.max(bounds.top, viewportTop) + 8;
+    const bottom = Math.min(bounds.bottom, viewportTop + viewportHeight) - 8;
+    const below = Math.max(0, bottom - anchor.bottom - 4);
+    const above = Math.max(0, anchor.top - top - 4);
+    const opensUp = below < Math.min(240, viewportHeight * 0.45) && above > below;
+    const available = Math.floor(opensUp ? above : below);
+    termPopup.classList.toggle('opens-up', opensUp);
+    termPopup.style.maxHeight = `min(240px, 45vh, ${available}px)`;
+  }
+
+  function openTermPopup(query = '') {
+    if (!dialog.open || !loaded || loading || saving || creatingTerm) return;
+    const needle = normalizeTermSearch(query);
+    const choices = [];
+    const legacy = selected && !canonicalTerm(selected.term);
+    if (legacy && normalizeTermSearch(selected.term).includes(needle)) {
+      choices.push({ value: LEGACY_TERM, label: `${selected.term || '未设置'}（旧学期）` });
+    } else if (selected && !legacy && !terms.includes(selected.term)
+               && normalizeTermSearch(selected.term).includes(needle)) {
+      choices.push({ value: selected.term, label: selected.term });
+    }
+    terms.filter(item => normalizeTermSearch(item).includes(needle))
+      .forEach(item => choices.push({ value: item, label: item }));
+    termSearchEmpty.hidden = !needle || choices.length > 0;
+    choices.push({ value: NEW_TERM, label: '＋新建学期' });
+    termOptions.textContent = '';
+    optionItems = choices.map((item, index) => {
+      const option = document.createElement('li');
+      option.id = `courseTermOption-${index}`;
+      option.dataset.value = item.value;
+      option.className = `term-combobox-option${item.value === NEW_TERM ? ' is-new' : ''}`;
+      option.textContent = item.label;
+      option.setAttribute('role', 'option');
+      option.setAttribute('aria-selected', 'false');
+      option.addEventListener('pointerdown', event => event.preventDefault());
+      option.addEventListener('click', () => chooseTerm(item.value));
+      termOptions.appendChild(option);
+      return option;
+    });
+    activeOption = -1;
+    termInput.removeAttribute('aria-activedescendant');
+    termPopup.hidden = false;
+    termInput.setAttribute('aria-expanded', 'true');
+    termToggle.setAttribute('aria-expanded', 'true');
+    positionTermPopup();
+  }
+
+  function moveTermOption(amount) {
+    if (!optionItems.length) return;
+    activeOption = activeOption < 0 ? (amount > 0 ? 0 : optionItems.length - 1)
+      : (activeOption + amount + optionItems.length) % optionItems.length;
+    optionItems.forEach((option, index) => {
+      const active = index === activeOption;
+      option.classList.toggle('is-active', active);
+      option.setAttribute('aria-selected', String(active));
+    });
+    const active = optionItems[activeOption];
+    termInput.setAttribute('aria-activedescendant', active.id);
+    active.scrollIntoView?.({ block: 'nearest' });
+  }
+
+  termInput.addEventListener('focus', () => {
+    if (!suppressTermFocus) openTermPopup(term.value ? '' : termInput.value);
   });
+  termInput.addEventListener('click', () => {
+    if (termPopup.hidden) openTermPopup(term.value ? '' : termInput.value);
+  });
+  termInput.addEventListener('input', () => {
+    term.value = '';
+    showNewTerm(false);
+    termStatus.hidden = true;
+    formError.hidden = true;
+    updateLegacyHint();
+    openTermPopup(termInput.value);
+  });
+  termInput.addEventListener('keydown', event => {
+    if (event.isComposing || event.keyCode === 229) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (termPopup.hidden) openTermPopup(term.value ? '' : termInput.value);
+      moveTermOption(event.key === 'ArrowDown' ? 1 : -1);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (!termPopup.hidden && activeOption >= 0) chooseTerm(optionItems[activeOption].dataset.value);
+      else if (termPopup.hidden) openTermPopup(term.value ? '' : termInput.value);
+    } else if (event.key === 'Escape' && !termPopup.hidden) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeTermPopup();
+    } else if (event.key === 'Tab') {
+      closeTermPopup();
+    }
+  });
+  termToggle.addEventListener('pointerdown', event => event.preventDefault());
+  termToggle.addEventListener('click', () => {
+    if (termPopup.hidden) { focusTermInput(); openTermPopup(term.value ? '' : termInput.value); }
+    else closeTermPopup();
+  });
+  document.addEventListener('pointerdown', event => {
+    if (!termPicker.contains(event.target)) closeTermPopup();
+  });
+  document.addEventListener('focusin', event => {
+    if (event.target !== dialog && !termPicker.contains(event.target)) closeTermPopup();
+  });
+  dialog.addEventListener('scroll', positionTermPopup);
+  window.addEventListener('resize', positionTermPopup);
+  window.visualViewport?.addEventListener('resize', positionTermPopup);
+  window.visualViewport?.addEventListener('scroll', positionTermPopup);
 
   termCancel.addEventListener('click', () => {
     if (creatingTerm) return;
     populateTerms(termBeforeNew);
-    term.focus();
+    focusTermInput();
   });
 
   termCreate.addEventListener('click', async () => {
@@ -191,7 +333,7 @@
     } finally {
       creatingTerm = false;
       updateControls();
-      if (focusTerm) term.focus();
+      if (focusTerm) focusTermInput();
     }
   });
 
@@ -452,8 +594,9 @@
     try {
       const legacySelected = selected && !canonicalTerm(selected.term) && term.value === LEGACY_TERM;
       const chosenTerm = legacySelected ? selected.term : term.value;
-      if (!terms.includes(term.value) && !legacySelected && !(selected && term.value === selected.term)) {
-        throw new Error(term.value === NEW_TERM ? '请先创建并选择学期。' : '请选择有效学期。');
+      if (!terms.includes(term.value) && !legacySelected
+          && !(selected && canonicalTerm(selected.term) && term.value === selected.term)) {
+        throw new Error(term.value === NEW_TERM ? '请先创建并选择学期。' : '请选择下拉列表中的学期。');
       }
       const deadline = localTimestamp(closesAt.value);
       if (selected) {
@@ -638,7 +781,13 @@
   const dismissDialog = () => { if (!saving && !creatingTerm) dialog.close(); };
   cancel.addEventListener('click', dismissDialog);
   close.addEventListener('click', dismissDialog);
-  dialog.addEventListener('cancel', (event) => { if (saving || creatingTerm) event.preventDefault(); });
+  dialog.addEventListener('cancel', (event) => {
+    if (!termPopup.hidden) {
+      event.preventDefault();
+      closeTermPopup();
+      focusTermInput();
+    } else if (saving || creatingTerm) event.preventDefault();
+  });
   retry.addEventListener('click', loadData);
 
   window.SHELL.ready.then((result) => {

@@ -54,10 +54,17 @@ class CourseService:
     def list_terms(self, token):
         with self.auth._operation(token, "terms.manage.list") as (connection, actor):
             require_permission(actor, "courses:manage")
-            return [row[0] for row in connection.execute(
+            terms = [row[0] for row in connection.execute(
                 "SELECT term FROM main.academic_term ORDER BY substr(term,1,4) DESC, "
                 "CASE substr(term,5,1) WHEN '秋' THEN 0 ELSE 1 END"
             )]
+            counts = {row[0]: row[1] for row in connection.execute(
+                "SELECT term, count(*) FROM main.course GROUP BY term ORDER BY term"
+            )}
+            known = set(terms)
+            return {"terms": terms, "course_counts": {term: counts.get(term, 0) for term in terms},
+                    "legacy_terms": [{"term": term, "course_count": count}
+                                     for term, count in counts.items() if term not in known]}
 
     def create_term(self, token, body):
         with self.auth._operation(token, "terms.create", write=True) as (connection, actor):
@@ -68,6 +75,18 @@ class CourseService:
                 raise invalid("学期只能选择春或秋。")
             term = f"{year:04d}{body['season']}"
             return {"term": term, "created": self._register_term(connection, actor, term)}
+
+    def delete_term(self, token, value):
+        with self.auth._operation(token, "terms.delete", write=True) as (connection, actor):
+            require_permission(actor, "courses:manage")
+            term = term_value(value)
+            if connection.execute("SELECT 1 FROM main.academic_term WHERE term=?", (term,)).fetchone() is None:
+                raise ServiceError(404, "TERM_NOT_FOUND", "学期不存在。")
+            if connection.execute("SELECT 1 FROM main.course WHERE term=? LIMIT 1", (term,)).fetchone():
+                raise ServiceError(409, "TERM_IN_USE", "该学期仍有关联课程，请先调整课程学期。")
+            connection.execute("DELETE FROM main.academic_term WHERE term=?", (term,))
+            write_audit(connection, actor["user_id"], "term.delete:" + term)
+            return {"deleted": term}
 
     @staticmethod
     def _teacher(connection, teacher_id):

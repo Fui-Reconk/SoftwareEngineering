@@ -16,7 +16,7 @@ def course_service():
 @courses_admin.get("/admin/terms")
 @protected()
 def list_terms():
-    return jsonify(data={"terms": course_service().list_terms(token())})
+    return jsonify(data=course_service().list_terms(token()))
 
 
 @courses_admin.post("/admin/terms")
@@ -24,6 +24,12 @@ def list_terms():
 def create_term():
     result = course_service().create_term(token(), payload({"year", "season"}))
     return jsonify(data=result), 201 if result["created"] else 200
+
+
+@courses_admin.delete("/admin/terms/<term>")
+@protected(write=True)
+def delete_term(term):
+    return jsonify(data=course_service().delete_term(token(), term))
 
 
 @courses_admin.get("/admin/courses")

@@ -3,7 +3,7 @@ const { test } = require('node:test');
 const { readFileSync } = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
-const filters = require('../../src/taces/presentation/static/js/table-filters.js');
+const filters = require('../../taces/presentation/static/js/table-filters.js');
 
 const columns = [
   { key: 'role', value: row => row.role },
@@ -65,7 +65,7 @@ function browser() {
   };
   const window = { document, innerWidth: 800, innerHeight: 600, addEventListener() {} };
   const context = vm.createContext({ window, document });
-  const script = path.join(__dirname, '../../src/taces/presentation/static/js/table-filters.js');
+  const script = path.join(__dirname, '../../taces/presentation/static/js/table-filters.js');
   vm.runInContext(readFileSync(script, 'utf8'), context);
   return { document, window, element, elements };
 }

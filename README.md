@@ -18,7 +18,7 @@ python run.py
 ## 仓库内容
 
 - `class1/hello_world.py`：实验1的环境验证代码。
-- `project/src/`：正式应用、模板、静态资源和 SQL 结构。
+- `project/taces/`：正式应用、模板、静态资源和 SQL 结构。
 - `project/tests/`、`project/scripts/`：共享测试与可复现的数据生成/校验工具。
 - `project/docs/`：当前架构、认证、接口契约和前端说明。
 - `project/pyproject.toml`、`project/requirements.txt`：依赖声明和兼容安装清单。

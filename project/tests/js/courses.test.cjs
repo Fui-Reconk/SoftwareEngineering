@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const vm = require('node:vm');
 const { createHarness } = require('./filter-harness.cjs');
 
-const script = path.join(__dirname, '../../src/taces/presentation/static/js/pages/courses.js');
+const script = path.join(__dirname, '../../taces/presentation/static/js/pages/courses.js');
 const tick = () => new Promise(setImmediate);
 const activeTeacher = { user_id: 'teacher-1', username: 'li', display_name: '李老师', role: 'teacher', is_active: true };
 const secondTeacher = { user_id: 'teacher-2', username: 'wang', display_name: '王老师', role: 'teacher', is_active: true };

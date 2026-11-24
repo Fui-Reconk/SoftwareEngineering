@@ -1,4 +1,4 @@
-const { matchingRows } = require('../../src/taces/presentation/static/js/table-filters.js');
+const { matchingRows } = require('../../taces/presentation/static/js/table-filters.js');
 
 function createHarness() {
   let spec, selected = {}, disabled = false;

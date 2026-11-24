@@ -1,8 +1,10 @@
 import math
+from pathlib import Path
+
 import pytest
 
 from taces import create_app
-from taces.config import PROJECT_DIR, load_config
+from taces.config import load_config
 
 
 def test_factory_and_health_have_no_filesystem_side_effects(tmp_path):
@@ -12,10 +14,12 @@ def test_factory_and_health_have_no_filesystem_side_effects(tmp_path):
     assert not directory.exists()
 
 
-def test_relative_directory_is_independent_of_working_directory(tmp_path, monkeypatch):
+def test_database_directory_is_relative_to_project(tmp_path, monkeypatch):
+    project = Path(__file__).resolve().parents[2]
     monkeypatch.chdir(tmp_path)
-    config = load_config({"DATA_DIR": "db/custom"})
-    assert config["DATA_DIR"] == (PROJECT_DIR / "db/custom").resolve()
+    monkeypatch.delenv("TACES_DATA_DIR", raising=False)
+    assert load_config()["DATA_DIR"] == (project / "db").resolve()
+    assert load_config({"DATA_DIR": "db/custom"})["DATA_DIR"] == (project / "db/custom").resolve()
 
 
 def test_environment_and_explicit_overrides(monkeypatch, tmp_path):

@@ -19,7 +19,7 @@ test('audit rows identify accounts and show staff number changes', async () => {
         action: '修改账号', target: '001235', targetId,
         accountChange: { from: '001234', to: '001235' }, epsCost: 0 }] };
     } } } });
-  vm.runInContext(readFileSync(path.join(__dirname, '../../src/taces/presentation/static/js/pages/audit.js'), 'utf8'), context);
+  vm.runInContext(readFileSync(path.join(__dirname, '../../taces/presentation/static/js/pages/audit.js'), 'utf8'), context);
   await new Promise(setImmediate);
   const cells = elements.get('auditRows').children[0].children;
   assert.equal(cells[1].textContent, `admin · ${actorId}`);

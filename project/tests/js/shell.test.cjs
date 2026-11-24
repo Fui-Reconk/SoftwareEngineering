@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const vm = require('node:vm');
 
 const source = readFileSync(path.join(__dirname,
-  '../../src/taces/presentation/static/js/shell.js'), 'utf8');
+  '../../taces/presentation/static/js/shell.js'), 'utf8');
 
 async function render(role, { pathname = '/admin/config', courses = [], failure = false, unauthorized = false } = {}) {
   const elements = new Map();

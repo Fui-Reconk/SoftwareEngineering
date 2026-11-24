@@ -97,7 +97,7 @@ async function render({ failSnapshot = null, pauseSnapshot = false, pauseLabels 
     document: { getElementById: element, createElement: node, querySelector: () => csrfMeta },
     window: { SHELL: { ready: shell }, API, TacesTableFilters: filters.api,
       location: { replace(url) { redirects.push(url); } } } });
-  const script = path.join(__dirname, '../../src/taces/presentation/static/js/pages/audit.js');
+  const script = path.join(__dirname, '../../taces/presentation/static/js/pages/audit.js');
   vm.runInContext(readFileSync(script, 'utf8'), context);
   await tick();
   return { elements, requests, redirects, filters, release, releaseLabels, releaseSessionCheck, releaseShell,
@@ -466,7 +466,7 @@ test('snapshot permission failure cannot be hidden by clearing a selected filter
 
 test('demo audit mode supports the same complete filtered snapshot', () => {
   const context = vm.createContext({ window: {}, URLSearchParams });
-  const script = path.join(__dirname, '../../src/taces/presentation/static/js/mock.js');
+  const script = path.join(__dirname, '../../taces/presentation/static/js/mock.js');
   vm.runInContext(readFileSync(script, 'utf8'), context);
   const snapshot = context.window.MOCK['/api/admin/audit/filter-snapshot'];
   assert.equal(typeof snapshot, 'function');
@@ -487,7 +487,7 @@ test('demo audit page can select a course through the complete filter flow', asy
     TacesTableFilters: filters.api };
   const context = vm.createContext({ window, URLSearchParams,
     document: { getElementById: element, createElement: node, querySelector: () => ({ content: 'mock' }) } });
-  const base = path.join(__dirname, '../../src/taces/presentation/static/js');
+  const base = path.join(__dirname, '../../taces/presentation/static/js');
   vm.runInContext(readFileSync(path.join(base, 'mock.js'), 'utf8'), context);
   window.API = {
     async get(route) {

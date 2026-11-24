@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 
-PROJECT_DIR = Path(__file__).resolve().parents[2]
+PROJECT_DIR = Path(__file__).resolve().parent.parent
 
 
 def load_config(overrides: Mapping[str, Any] | None = None) -> dict[str, Any]:

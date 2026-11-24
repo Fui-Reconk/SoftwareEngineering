@@ -10,8 +10,8 @@
 
 | 范围 | 实际状态 | 核验入口 |
 | --- | --- | --- |
-| 工程底座，第 1 片 | 已实现应用工厂、配置、JSON 错误、健康检查、三库事务 | src/taces/presentation、config.py、data/database.py（相对 project/） |
-| 账号权限，第 2a 片 | 已实现登录、退出、改密、账号管理、角色与课程归属 | src/taces/business/auth、presentation/routes/auth.py（相对 project/） |
+| 工程底座，第 1 片 | 已实现应用工厂、配置、JSON 错误、健康检查、三库事务 | taces/presentation、taces/config.py、taces/data/database.py（相对 project/） |
+| 账号权限，第 2a 片 | 已实现登录、退出、改密、账号管理、角色与课程归属 | taces/business/auth、taces/presentation/routes/auth.py（相对 project/） |
 | 数据库 | 当前 schema 版本为 5，三库共 16 张表 | data/database.py 的 SCHEMA_VERSION / TABLES |
 | 课程与评价码，第 2b 片 | 已实现管理员课程创建/修改、教师分配、评价窗口与随机评价码批量生成 | 本文第12节 |
 | 匿名提交，第3片 | 已实现无会话验码与原子提交，不要求CSRF | business/submission/service.py、routes/submissions.py |
@@ -127,7 +127,7 @@ metadata.db（main） + identity.db + evaluation.db
 | project/db/evaluation.db / evaluation | rating、open_text | 不存学生标识、评价码、IP、精确提交时间 |
 | project/db/metadata.db / main | course、dimension、budget_ledger、audit_log、course_state、privacy_policy、agg_result、academic_term | 学期、课程、预算、审计元信息 |
 
-SQL 位于 project/src/taces/data/schema/，版本以 SCHEMA_VERSION=5 为准。
+SQL 位于 project/taces/data/schema/，版本以 SCHEMA_VERSION=5 为准。
 八张原有核心表、三张账号表、四张工作流支撑表及学期表，共16张。v4在员工账号表增加姓名列；v5增加可复用学期表，评价数据的匿名边界不变。course_state保存截止时间与数据版本，code_state仅保存码摘要及过期时间，privacy_policy保存配置，agg_result保存不可变发布快照。
 
 - rating 每维度一行，用随机 submission_id 将同份评价分组，同一份评价的维度不可重复。

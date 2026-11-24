@@ -4,7 +4,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
 
-const source = readFileSync(path.join(__dirname, '../../src/taces/presentation/static/js/pages/board.js'), 'utf8');
+const source = readFileSync(path.join(__dirname, '../../taces/presentation/static/js/pages/board.js'), 'utf8');
 const tick = () => new Promise(setImmediate);
 const firstId = 'a'.repeat(32), nextId = 'b'.repeat(32);
 const snapshot = (id = firstId, changes = {}) => ({

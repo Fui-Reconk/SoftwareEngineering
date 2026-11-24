@@ -6,7 +6,7 @@ const { test } = require('node:test');
 const vm = require('node:vm');
 
 const project = path.resolve(__dirname, '../..');
-const scripts = path.join(project, 'src/taces/presentation/static/js');
+const scripts = path.join(project, 'taces/presentation/static/js');
 const desired = { epsilon: 0.2, k: 6, epsilonTotal: 8 };
 
 async function pageSaveBody() {
@@ -63,7 +63,6 @@ test('the configuration page produces a request accepted by the real authenticat
 import json, sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
-sys.path.insert(0, str(Path('src').resolve()))
 from taces import create_app
 with TemporaryDirectory(prefix='taces-config-contract-') as directory:
     app = create_app({'TESTING': True, 'DATA_DIR': Path(directory) / 'db'})

@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-登录、本人修改密码、教师看板、学生验码、学生评分、管理员账号管理、管理员课程管理、管理员隐私配置、审计日志等功能页面及入口页均已实现。Flask 已启用模板与静态资源，页面路由位于 `src/taces/presentation/routes/pages.py`（以下源码路径均以 `project/` 为基准）。
+登录、本人修改密码、教师看板、学生验码、学生评分、管理员账号管理、管理员课程管理、管理员隐私配置、审计日志等功能页面及入口页均已实现。Flask 已启用模板与静态资源，页面路由位于 `taces/presentation/routes/pages.py`（以下源码路径均以 `project/` 为基准）。
 
 **当前 `static/js/api.js` 中的 `USE_MOCK=false`。** 页面默认读取真实API，数据生成器安装的账号可直接登录。Mock文件仅用于手动启用的静态调试，不能将其中的模拟口令用于真实账号。真实登录、Cookie会话与四个启用演示账号的角色跳转已增加回归；其他页面边缘交互继续按实际验证记录验收。
 
@@ -29,7 +29,7 @@
 | 隐私配置 | `/admin/config` | admin/config.html + pages/config.js |
 | 审计日志 | `/admin/audit` | admin/audit.html + pages/audit.js |
 
-模板位于 `src/taces/presentation/templates/`，JS位于 `src/taces/presentation/static/js/`。员工页面共用 `base.html` 与 `shell.js`：会话守卫、CSRF元信息、课程列表、账号、退出和移动侧栏。会话Cookie只在 `/api` 路径发送，页面路由不从Cookie判断角色，员工登录后的工作区分流在浏览器完成。
+模板位于 `taces/presentation/templates/`，JS位于 `taces/presentation/static/js/`。员工页面共用 `base.html` 与 `shell.js`：会话守卫、CSRF元信息、课程列表、账号、退出和移动侧栏。会话Cookie只在 `/api` 路径发送，页面路由不从Cookie判断角色，员工登录后的工作区分流在浏览器完成。
 
 ## 布局与取数
 

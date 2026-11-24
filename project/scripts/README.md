@@ -39,7 +39,7 @@ python -c "import json; print(json.load(open('tests/experiments/output/testdata/
 python run.py
 ```
 
-前端 `src/taces/presentation/static/js/api.js` 的 `USE_MOCK` 默认为 `false`，页面可使用安装后的真实账号与数据。手动启用Mock后读取的是独立模拟凭证和课程，不会校验数据库账号。
+前端 `taces/presentation/static/js/api.js` 的 `USE_MOCK` 默认为 `false`，页面可使用安装后的真实账号与数据。手动启用Mock后读取的是独立模拟凭证和课程，不会校验数据库账号。
 
 ## 覆盖范围
 

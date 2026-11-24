@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const path = require('node:path');
 const { parseValue, displayValue, monthGrid, shiftMonth } = require(path.join(__dirname,
-  '../../src/taces/presentation/static/js/date-picker.js'));
+  '../../taces/presentation/static/js/date-picker.js'));
 
 test('date and 24-hour datetime values preserve the existing ISO API format', () => {
   assert.deepEqual(parseValue('2028-02-29', false), { year: 2028, month: 2, day: 29, hour: 0, minute: 0 });

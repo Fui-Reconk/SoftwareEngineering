@@ -4,7 +4,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
 
-const root = path.join(__dirname, '../../src/taces/presentation/static/js');
+const root = path.join(__dirname, '../../taces/presentation/static/js');
 const boardSource = readFileSync(path.join(root, 'pages/board.js'), 'utf8');
 const apiSource = readFileSync(path.join(root, 'api.js'), 'utf8');
 const tick = () => new Promise(setImmediate);

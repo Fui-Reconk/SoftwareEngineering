@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const vm = require('node:vm');
 
 const source = readFileSync(path.join(__dirname,
-  '../../src/taces/presentation/static/js/pages/board.js'), 'utf8');
+  '../../taces/presentation/static/js/pages/board.js'), 'utf8');
 
 async function render(data) {
   const elements = new Map();

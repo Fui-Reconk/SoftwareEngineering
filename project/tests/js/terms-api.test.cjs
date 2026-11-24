@@ -12,7 +12,7 @@ test('term deletion sends the current CSRF token and session credentials', async
       requests.push({ route, options });
       return { ok: true, async json() { return { data: { deleted: '2027春' } }; } };
     } });
-  vm.runInContext(readFileSync(path.join(__dirname, '../../src/taces/presentation/static/js/api.js'), 'utf8'), context);
+  vm.runInContext(readFileSync(path.join(__dirname, '../../taces/presentation/static/js/api.js'), 'utf8'), context);
   const result = await context.window.API.delete('/api/admin/terms/2027%E6%98%A5');
   assert.equal(result.deleted, '2027春');
   assert.equal(requests[0].options.method, 'DELETE');

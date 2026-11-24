@@ -4,7 +4,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
 
-const source = readFileSync(path.join(__dirname, '../../src/taces/presentation/static/js/date-picker.js'), 'utf8');
+const source = readFileSync(path.join(__dirname, '../../taces/presentation/static/js/date-picker.js'), 'utf8');
 
 function element(id = '') {
   let text = '';

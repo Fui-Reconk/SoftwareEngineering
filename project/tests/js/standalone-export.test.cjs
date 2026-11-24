@@ -3,7 +3,7 @@ const { existsSync, readFileSync } = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
-const file = path.join(__dirname, '../../src/taces/presentation/static/js/pages/exports.js');
+const file = path.join(__dirname, '../../taces/presentation/static/js/pages/exports.js');
 const tick = () => new Promise(setImmediate);
 
 async function page({ role = 'teacher', courses = [{course_id: 'course 1', name: '课程 A'}], failure = null, downloadFailure = null } = {}) {

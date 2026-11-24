@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const vm = require('node:vm');
 const { createHarness } = require('./filter-harness.cjs');
 
-const script = path.join(__dirname, '../../src/taces/presentation/static/js/pages/terms.js');
+const script = path.join(__dirname, '../../taces/presentation/static/js/pages/terms.js');
 const tick = () => new Promise(setImmediate);
 
 function node() {

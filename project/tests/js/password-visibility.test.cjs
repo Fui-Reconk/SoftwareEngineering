@@ -19,7 +19,7 @@ test('password visibility is independent, preserves the value and resets on subm
     closest(selector) { return selector === 'form' ? form : selector === 'dialog' ? dialog : null; },
   }));
   const context = vm.createContext({ window, document: { querySelectorAll: () => buttons, getElementById: id => inputs[id] } });
-  vm.runInContext(readFileSync(path.join(__dirname, '../../src/taces/presentation/static/js/password-toggle.js'), 'utf8'), context);
+  vm.runInContext(readFileSync(path.join(__dirname, '../../taces/presentation/static/js/password-toggle.js'), 'utf8'), context);
   buttons[0].fire('click');
   assert.equal(inputs.one.type, 'text');
   assert.equal(inputs.two.type, 'password');

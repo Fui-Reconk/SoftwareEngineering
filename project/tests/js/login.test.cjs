@@ -6,7 +6,7 @@ const { after, before, test } = require('node:test');
 const vm = require('node:vm');
 
 const project = path.resolve(__dirname, '../..');
-const scripts = path.join(project, 'src/taces/presentation/static/js');
+const scripts = path.join(project, 'taces/presentation/static/js');
 const password = 'Taces-demo-2026!';
 
 function loginPage(username, secret, fetch, search = '') {
@@ -104,11 +104,9 @@ before(async () => {
   const python = process.env.TACES_TEST_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
   server = spawn(python, ['-u', '-c', `
 import sys
-from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from werkzeug.serving import make_server
-sys.path.insert(0, str(Path('src').resolve()))
 from taces import create_app
 from taces.business.courses.service import CourseService
 with TemporaryDirectory(prefix='taces-page-login-') as directory:

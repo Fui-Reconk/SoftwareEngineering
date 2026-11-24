@@ -184,7 +184,7 @@
 
       const page = filtered.slice(offset, offset + limit);
       return {
-        entries: page.map(({ at, actor, action, target, epsCost }) => ({ at, actor, action, target, epsCost })),
+        entries: page.map(({ at, actor, action, target, code, epsCost }) => ({ at, actor, action, target, courseId: code || null, epsCost })),
         next: offset + page.length < filtered.length ? offset + page.length : null,
         courses: [
           { course_id: 'SE201-03', name: '数据结构' },
@@ -192,5 +192,32 @@
         ],
       };
     },
+  };
+  window.MOCK['/api/admin/audit/filter-snapshot'] = function (body, method, params) {
+    const query = new URLSearchParams();
+    query.set('limit', String(Number.MAX_SAFE_INTEGER));
+    query.set('offset', '0');
+    const result = window.MOCK['/api/admin/audit'](body, method, query);
+    const selected = result.entries.map((entry, index) => ({ ...entry,
+      sortMicros: String(BigInt(Date.parse(entry.at)) * 1000n), sortRowid: String(result.entries.length - index) }))
+      .filter(entry => !params?.get('course') || entry.courseId === params.get('course'))
+      .filter(entry => !params?.get('from') || entry.at.slice(0, 10) >= params.get('from'))
+      .filter(entry => !params?.get('to') || entry.at.slice(0, 10) <= params.get('to'));
+    return { watermark: String(result.entries.length), next: null,
+      entries: selected };
+  };
+  window.MOCK['/api/admin/audit/filter-labels'] = function (body) {
+    const query = new URLSearchParams({ limit: String(Number.MAX_SAFE_INTEGER), offset: '0' });
+    const entries = window.MOCK['/api/admin/audit'](undefined, 'GET', query).entries;
+    if (!Array.isArray(body?.rowids) || body.rowids.length < 1 || body.rowids.length > 200) {
+      return { __error: { status: 400, code: 'INVALID_INPUT', message: '筛选名称请求不合法。' } };
+    }
+    const courses = Object.create(null);
+    for (const value of body.rowids) {
+      const index = entries.length - Number(value), entry = entries[index];
+      if (!/^\d+$/.test(value) || !entry) return { __error: { status: 400, code: 'INVALID_INPUT', message: '留痕不存在。' } };
+      if (entry.courseId) courses[entry.courseId] = entry.target;
+    }
+    return { accounts: {}, courses, revision: 'a'.repeat(64) };
   };
 })();

@@ -1,0 +1,11 @@
+{% macro filter_heading(id, label, title=none) -%}
+<span class="table-filter-header">
+  <span class="table-filter-label">{{ label }}</span>
+  <button class="table-filter-button" type="button" id="{{ id }}"
+          aria-label="筛选{{ title or label }}" aria-expanded="false" aria-controls="tableFilterPanel" disabled>
+    <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+      <path d="M3 4.5h14l-5.5 6v4l-3 1v-5L3 4.5Z" stroke-linejoin="round"></path>
+    </svg>
+  </button>
+</span>
+{%- endmacro %}

@@ -69,6 +69,7 @@
   let session;
   let accounts = [];
   let terms = [];
+  let courseItems = [];
   let selected = null;
   let rowButtons = [];
   let loading = false;
@@ -88,6 +89,20 @@
   let activeOption = -1;
   let suppressTermFocus = false;
 
+  const tableFilters = window.TacesTableFilters?.create({
+    columns: [
+      { key: 'course', title: '课程', button: 'courseNameFilter', value: item => item.course_id,
+        label: item => `${item.name}（${item.course_id}）` },
+      { key: 'term', title: '学期', button: 'courseTermFilter', value: item => item.term,
+        label: item => item.term || '未设置', search: value => String(value).replace(/\s+/g, '').replace(/季/g, '').toLowerCase() },
+      { key: 'teacher', title: '任课教师', button: 'courseTeacherFilter', value: item => item.teacher_id,
+        label: item => teacherLabel(item.teacher_id) },
+    ],
+    getRows: () => courseItems,
+    refreshRows: async () => { if (!await loadData()) throw new Error('课程列表未能刷新。'); },
+    onChange: renderCourses,
+  });
+
   function updateControls() {
     const busy = loading || saving || issuing || creatingTerm;
     create.disabled = busy || !loaded;
@@ -100,6 +115,7 @@
     termCreate.disabled = busy;
     termCancel.disabled = busy;
     rowButtons.forEach((button) => { button.disabled = busy || !loaded; });
+    tableFilters?.setDisabled(busy || !loaded);
   }
 
   function canonicalTerm(value) {
@@ -478,6 +494,17 @@
     rowButtons.push(edit, issue);
   }
 
+  function renderCourses() {
+    if (!loaded) return;
+    const visible = tableFilters ? tableFilters.apply(courseItems) : courseItems;
+    rows.textContent = '';
+    rowButtons = [];
+    visible.forEach(addRow);
+    empty.textContent = tableFilters?.hasFilters() ? '没有符合筛选条件的课程。' : '还没有课程。';
+    empty.hidden = visible.length !== 0;
+    updateControls();
+  }
+
   async function loadData() {
     if (loading) return false;
     loading = true;
@@ -496,11 +523,10 @@
       }
       accounts = accountPage;
       terms = [...new Set(termPage.terms)];
-      rows.textContent = '';
-      rowButtons = [];
-      coursePage.courses.forEach(addRow);
-      empty.hidden = coursePage.courses.length !== 0;
+      courseItems = coursePage.courses;
       loaded = true;
+      renderCourses();
+      tableFilters?.refresh();
       return true;
     } catch (failure) {
       if (failure.status === 401) {
@@ -790,6 +816,7 @@
   });
   retry.addEventListener('click', loadData);
 
+  updateControls();
   window.SHELL.ready.then((result) => {
     if (!result) return;
     session = result;

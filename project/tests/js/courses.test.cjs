@@ -3,6 +3,7 @@ const { existsSync, readFileSync } = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
+const { createHarness } = require('./filter-harness.cjs');
 
 const script = path.join(__dirname, '../../src/taces/presentation/static/js/pages/courses.js');
 const tick = () => new Promise(setImmediate);
@@ -46,6 +47,7 @@ async function render({ role = 'admin', accounts = [activeTeacher, secondTeacher
   const redirects = [];
   const windowEvents = {};
   const documentEvents = {};
+  const filters = createHarness();
   function element(id) {
     if (!elements.has(id)) elements.set(id, node());
     return elements.get(id);
@@ -103,6 +105,7 @@ async function render({ role = 'admin', accounts = [activeTeacher, secondTeacher
     document: { getElementById: element, createElement: node,
       addEventListener(name, handler) { documentEvents[name] = handler; } },
     window: { innerHeight: 768, SHELL: { ready: Promise.resolve({ account: { role } }) }, API: api,
+      TacesTableFilters: filters.api,
       location: { replace(url) { redirects.push(url); } },
       confirm() { return false; }, addEventListener(name, handler) { windowEvents[name] = handler; },
       navigator: { clipboard: { async writeText() {} } } },
@@ -111,11 +114,25 @@ async function render({ role = 'admin', accounts = [activeTeacher, secondTeacher
   vm.runInContext(readFileSync(script, 'utf8'), context);
   await tick();
   await tick();
-  return { elements, requests, redirects, windowEvents, documentEvents, window: context.window,
+  return { elements, requests, redirects, windowEvents, documentEvents, window: context.window, filters,
     async submit() { await element('courseForm').events.submit({ preventDefault() {} }); await tick(); },
     async issue() { await element('codeForm').events.submit({ preventDefault() {} }); await tick(); },
     async click(id) { await element(id).events.click(); await tick(); } };
 }
+
+test('course filters combine selected semesters and teachers across columns', async () => {
+  const view = await render({ courses: [
+    { course_id: 'c1', name: '数据结构', term: '2026秋', teacher_id: 'teacher-1' },
+    { course_id: 'c2', name: '软件工程', term: '2026春', teacher_id: 'teacher-1' },
+    { course_id: 'c3', name: '计算机网络', term: '2026秋', teacher_id: 'teacher-2' },
+  ] });
+  view.filters.set('term', ['2026春', '2026秋']);
+  view.filters.set('teacher', ['teacher-1']);
+  assert.deepEqual(view.elements.get('courseRows').children.map(row => row.children[0].children[0].textContent),
+    ['数据结构', '软件工程']);
+  view.filters.set('term', ['2026秋']);
+  assert.deepEqual(view.elements.get('courseRows').children.map(row => row.children[0].children[0].textContent), ['数据结构']);
+});
 
 function editButton(view, index = 0) {
   return view.elements.get('courseRows').children[index].children[3].children[0];

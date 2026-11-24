@@ -1,8 +1,10 @@
 {% extends "base.html" %}
+{% from "_table_filter.html" import filter_heading %}
 {% block title %}学期管理 · TACES{% endblock %}
 {% block styles %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/accounts.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/terms.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/table-filters.css') }}">
 {% endblock %}
 {% block content %}
 <div class="title-row"><div><h1>学期管理</h1></div></div>
@@ -13,14 +15,17 @@
       <h2 id="termsListTitle">学期列表</h2>
       <button class="btn primary accounts-create" type="button" id="termCreate" disabled>新建学期</button>
     </header>
-    <label class="field terms-filter"><span class="field-label">搜索学期</span>
-      <input class="input" id="termFilter" type="search" placeholder="输入年份或春、秋筛选" autocomplete="off">
-    </label>
     <p class="accounts-saved terms-message" id="termSaved" role="status" hidden></p>
     <p class="form-error terms-message" id="termActionError" role="alert" hidden></p>
     <div class="accounts-table-wrap">
       <table class="accounts-table terms-table">
-        <thead><tr><th scope="col">学期</th><th scope="col">课程总数</th><th scope="col">操作</th></tr></thead>
+        <thead>
+          <tr>
+            <th scope="col">{{ filter_heading('termNameFilter', '学期') }}</th>
+            <th scope="col">课程总数</th>
+            <th scope="col">操作</th>
+          </tr>
+        </thead>
         <tbody id="termRows"></tbody>
       </table>
     </div>
@@ -55,4 +60,4 @@
   </dialog>
 </div>
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', filename='js/pages/terms.js') }}"></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/table-filters.js') }}"></script><script src="{{ url_for('static', filename='js/pages/terms.js') }}"></script>{% endblock %}

@@ -3,6 +3,7 @@ const { readFileSync, existsSync } = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
 const vm = require('node:vm');
+const { createHarness } = require('./filter-harness.cjs');
 
 const script = path.join(__dirname, '../../src/taces/presentation/static/js/pages/terms.js');
 const tick = () => new Promise(setImmediate);
@@ -25,6 +26,7 @@ function node() {
 async function render({ role = 'admin', confirm = true, deleteFailure = null, reloadFailure = null } = {}) {
   assert.ok(existsSync(script), 'term management page script is missing');
   const elements = new Map(), requests = [], redirects = [];
+  const filters = createHarness();
   let terms = ['2028春', '2026秋'];
   let counts = { '2028春': 0, '2026秋': 2 };
   let getFailure = null;
@@ -54,11 +56,11 @@ async function render({ role = 'admin', confirm = true, deleteFailure = null, re
     },
   };
   const context = vm.createContext({ document: { getElementById: element, createElement: node },
-    window: { SHELL: { ready: Promise.resolve({ account: { role } }) }, API,
+    window: { SHELL: { ready: Promise.resolve({ account: { role } }) }, API, TacesTableFilters: filters.api,
       location: { replace(url) { redirects.push(url); } }, confirm() { return confirm; } } });
   vm.runInContext(readFileSync(script, 'utf8'), context);
   await tick(); await tick();
-  return { elements, requests, redirects,
+  return { elements, requests, redirects, filters,
     async click(id) { await element(id).events.click(); await tick(); },
     async submit() { await element('termForm').events.submit({ preventDefault() {} }); await tick(); } };
 }
@@ -71,15 +73,13 @@ test('admin sees course counts including legacy terms and can filter the list', 
   assert.equal(rows[0].children[2].children[0].disabled, false);
   assert.equal(rows[1].children[2].children[0].disabled, true);
   assert.equal(rows[2].children[2].children[0].disabled, true);
-  view.elements.get('termFilter').value = '2026 秋季';
-  view.elements.get('termFilter').events.input();
-  assert.deepEqual(view.elements.get('termRows').children.map(row => row.children[0].textContent), ['2026秋']);
+  view.filters.set('term', ['2026秋', '旧学期']);
+  assert.deepEqual(view.elements.get('termRows').children.map(row => row.children[0].textContent), ['2026秋', '旧学期']);
 });
 
 test('admin can create a term from the management page', async () => {
   const view = await render();
-  view.elements.get('termFilter').value = '2026';
-  view.elements.get('termFilter').events.input();
+  view.filters.set('term', ['2026秋']);
   await view.click('termCreate');
   view.elements.get('termYear').value = '2029';
   view.elements.get('termSeason').value = '秋';
@@ -88,7 +88,7 @@ test('admin can create a term from the management page', async () => {
     method: 'POST', route: '/api/admin/terms', body: { year: 2029, season: '秋' },
   });
   assert.equal(view.elements.get('termDialog').open, false);
-  assert.equal(view.elements.get('termFilter').value, '');
+  assert.equal(view.elements.get('termRows').children.length, 4);
   assert.equal(view.elements.get('termRows').children[0].children[0].textContent, '2029秋');
 });
 
@@ -119,9 +119,8 @@ test('a failed reload cannot re-expose stale terms through filtering', async () 
   await view.elements.get('termRows').children[0].children[2].children[0].events.click();
   await tick();
   assert.equal(view.elements.get('termsRetry').hidden, false);
-  assert.equal(view.elements.get('termFilter').disabled, true);
-  view.elements.get('termFilter').value = '2026';
-  view.elements.get('termFilter').events.input();
+  assert.equal(view.filters.disabled, true);
+  view.filters.set('term', ['2026秋']);
   assert.equal(view.elements.get('termRows').children.length, 0);
 });
 

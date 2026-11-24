@@ -4,7 +4,7 @@
 
   const el = id => document.getElementById(id);
   const workspace = el('termWorkspace'), denied = el('termDenied');
-  const rows = el('termRows'), filter = el('termFilter'), empty = el('termsEmpty');
+  const rows = el('termRows'), empty = el('termsEmpty');
   const loadingNote = el('termsLoading'), listError = el('termsError'), retry = el('termsRetry');
   const saved = el('termSaved'), actionError = el('termActionError'), create = el('termCreate');
   const dialog = el('termDialog'), title = el('termDialogTitle'), close = el('termClose');
@@ -13,12 +13,20 @@
   let entries = [], buttons = [], loaded = false, loading = false, saving = false, deleting = false;
 
   const validTerm = value => typeof value === 'string' && /^(?!0000)[0-9]{4}[春秋]$/.test(value);
-  const searchKey = value => value.replace(/\s+/g, '').replace(/季/g, '');
   const countValid = value => Number.isSafeInteger(value) && value >= 0;
+  const tableFilters = window.TacesTableFilters?.create({
+    columns: [
+      { key: 'term', title: '学期', button: 'termNameFilter', value: item => item.term,
+        label: item => item.term || '未设置', search: value => String(value).replace(/\s+/g, '').replace(/季/g, '').toLowerCase() },
+    ],
+    getRows: () => entries,
+    refreshRows: async () => { if (!await load()) throw new Error('学期列表未能刷新。'); },
+    onChange: render,
+  });
   function updateControls() {
     const busy = loading || saving || deleting;
     create.disabled = busy || !loaded;
-    filter.disabled = busy || !loaded;
+    tableFilters?.setDisabled(busy || !loaded);
     fields.disabled = busy;
     close.disabled = cancel.disabled = retry.disabled = busy;
     buttons.forEach(item => { item.button.disabled = busy || !loaded || item.blocked; });
@@ -27,8 +35,7 @@
 
   function render() {
     if (!loaded) return;
-    const query = searchKey(filter.value);
-    const visible = entries.filter(item => searchKey(item.term).includes(query));
+    const visible = tableFilters ? tableFilters.apply(entries) : entries;
     rows.textContent = '';
     buttons = [];
     visible.forEach(item => {
@@ -60,7 +67,7 @@
       rows.appendChild(row);
       buttons.push({ button: remove, blocked });
     });
-    empty.textContent = query ? '没有匹配的学期。' : '还没有学期，可点击“新建学期”。';
+    empty.textContent = tableFilters?.hasFilters() ? '没有符合筛选条件的学期。' : '还没有学期，可点击“新建学期”。';
     empty.hidden = visible.length !== 0;
     updateControls();
   }
@@ -86,6 +93,7 @@
         .concat(result.legacy_terms.map(item => ({ term: item.term, count: item.course_count, legacy: true })));
       loaded = true;
       render();
+      tableFilters?.refresh();
       return true;
     } catch (failure) {
       if (failure.status === 401) { loginAgain(); return false; }
@@ -158,7 +166,7 @@
         throw new Error('学期结果无法确认，请重试。');
       }
       dialog.close();
-      filter.value = '';
+      tableFilters?.clearAll();
       saved.textContent = result.created ? `已创建 ${result.term}。` : `${result.term} 已存在。`;
       saved.hidden = false;
       refresh = true;
@@ -179,7 +187,7 @@
   cancel.addEventListener('click', dismiss);
   dialog.addEventListener('cancel', event => { if (saving) event.preventDefault(); });
   retry.addEventListener('click', load);
-  filter.addEventListener('input', render);
+  updateControls();
   window.SHELL.ready.then(session => {
     if (!session) return;
     if (session.account.role !== 'admin') { denied.hidden = false; return; }

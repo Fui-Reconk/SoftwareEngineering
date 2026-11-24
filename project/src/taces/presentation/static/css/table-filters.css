@@ -1,0 +1,25 @@
+.table-filter-header { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; vertical-align: middle; }
+table.audit th.n .table-filter-header { flex-direction: row-reverse; }
+.table-filter-button { display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: 28px; height: 28px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; }
+.table-filter-button:hover, .table-filter-button[aria-expanded="true"] { background: var(--raised); color: var(--text); }
+.table-filter-button.is-active { color: #006763; background: #d7eeea; }
+.table-filter-button:disabled { cursor: not-allowed; opacity: .45; }
+.table-filter-button:focus-visible, .table-filter-panel button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.table-filter-panel { position: fixed; z-index: 1000; display: flex; flex-direction: column; gap: 10px;
+  padding: 14px; overflow-x: hidden; overflow-y: auto; border: 1px solid var(--control); border-radius: 8px;
+  background: var(--surface); color: var(--text); box-shadow: 0 12px 28px rgba(4, 39, 42, .16); }
+.table-filter-panel[hidden] { display: none; }
+.table-filter-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.table-filter-title { font-size: var(--fs-body); font-weight: 600; }
+.table-filter-close, .table-filter-clear, .table-filter-refresh { padding: 3px 0; border: 0; background: transparent; color: #006763; cursor: pointer; }
+.table-filter-actions { display: flex; justify-content: space-between; gap: 12px; }
+.table-filter-clear:disabled, .table-filter-refresh:disabled { color: var(--muted); opacity: .6; cursor: default; }
+.table-filter-search { flex: none; min-width: 0; width: 100%; }
+.table-filter-status { flex: none; color: var(--muted); font-size: var(--fs-small); }
+.table-filter-options { display: grid; gap: 2px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.table-filter-option { display: flex; align-items: flex-start; gap: 9px; padding: 6px 3px; overflow-wrap: anywhere; cursor: pointer; }
+.table-filter-option input { flex: none; width: 16px; height: 16px; margin: 2px 0 0; accent-color: #00736d; }
+.audit-empty.form-error { color: var(--negative); }
+@media (max-width: 600px) { .table-filter-button { width: 32px; height: 36px; } }
+@media (max-height: 400px) { .table-filter-options:not(:empty) { min-height: 72px; } }

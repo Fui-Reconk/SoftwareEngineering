@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% from "_date_picker.html" import date_input, date_dialog %}
+{% from "_table_filter.html" import filter_heading %}
 
 {% block title %}查询留痕 · TACES{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/date-picker.css') }}">{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/date-picker.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/table-filters.css') }}">{% endblock %}
 
 {% block content %}
 <div class="title-row">
@@ -30,24 +31,29 @@
     <thead>
       <tr>
         <th scope="col">时间</th>
-        <th scope="col">操作者（当前账号 / 用户ID）</th>
-        <th scope="col">动作</th>
-        <th scope="col">对象</th>
-        <th scope="col" class="n">消耗 ε</th>
+        <th scope="col">{{ filter_heading('auditActorFilter', '操作者（当前账号 / 用户ID）', '操作者') }}</th>
+        <th scope="col">{{ filter_heading('auditActionFilter', '动作') }}</th>
+        <th scope="col">{{ filter_heading('auditTargetFilter', '对象') }}</th>
+        <th scope="col" class="n">{{ filter_heading('auditCostFilter', '消耗 ε') }}</th>
       </tr>
     </thead>
     <tbody id="auditRows"></tbody>
   </table>
   <p class="audit-empty" id="auditEmpty" hidden>没有符合筛选条件的留痕。</p>
+  <p class="audit-empty" id="auditLoading" role="status" hidden>正在加载留痕…</p>
+  <p class="form-error audit-empty" id="auditError" role="alert" hidden></p>
 </div>
 
 <div class="audit-foot">
   <button class="btn" type="button" id="loadMore" hidden>加载更多</button>
+  <button class="btn" type="button" id="auditRetry" hidden>重试</button>
+  <button class="btn" type="button" id="auditClearFilters" hidden>清除筛选并返回列表</button>
 </div>
 {{ date_dialog() }}
 {% endblock %}
 
 {% block scripts %}
 <script src="{{ url_for('static', filename='js/date-picker.js') }}"></script>
+<script src="{{ url_for('static', filename='js/table-filters.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pages/audit.js') }}"></script>
 {% endblock %}

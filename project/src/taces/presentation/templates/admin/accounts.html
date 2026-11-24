@@ -1,8 +1,9 @@
 {% extends "base.html" %}
 {% from "_password_toggle.html" import password_toggle %}
+{% from "_table_filter.html" import filter_heading %}
 
 {% block title %}账号管理 · TACES{% endblock %}
-{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/accounts.css') }}">{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{{ url_for('static', filename='css/accounts.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/table-filters.css') }}">{% endblock %}
 
 {% block content %}
 <div class="title-row">
@@ -31,7 +32,13 @@
     <div class="accounts-table-wrap">
       <table class="accounts-table">
         <thead>
-          <tr><th scope="col">姓名</th><th scope="col">职工号 / 账号</th><th scope="col">角色</th><th scope="col">状态</th><th scope="col">操作</th></tr>
+          <tr>
+            <th scope="col">{{ filter_heading('accountNameFilter', '姓名') }}</th>
+            <th scope="col">{{ filter_heading('accountUsernameFilter', '职工号 / 账号') }}</th>
+            <th scope="col">{{ filter_heading('accountRoleFilter', '角色') }}</th>
+            <th scope="col">{{ filter_heading('accountStatusFilter', '状态') }}</th>
+            <th scope="col">操作</th>
+          </tr>
         </thead>
         <tbody id="accountRows"></tbody>
       </table>
@@ -41,6 +48,7 @@
     <p class="form-error accounts-list-note" id="accountsError" role="alert" hidden></p>
     <div class="accounts-list-actions">
       <button class="btn" type="button" id="accountsRetry" hidden>重试</button>
+      <button class="btn" type="button" id="accountsClearFilters" hidden>清除筛选并返回列表</button>
       <button class="btn" type="button" id="accountsMore" hidden>加载更多</button>
     </div>
   </section>
@@ -100,6 +108,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/table-filters.js') }}"></script>
 <script src="{{ url_for('static', filename='js/password-toggle.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pages/accounts.js') }}"></script>
 {% endblock %}

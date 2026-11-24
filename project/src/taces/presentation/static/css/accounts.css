@@ -7,7 +7,7 @@
 .accounts-table-wrap { overflow-x: auto; }
 .accounts-table { width: 100%; border-collapse: collapse; table-layout: fixed; text-align: left; }
 .accounts-table th, .accounts-table td { padding: 12px 8px; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
-.accounts-table th { font-size: var(--fs-small); font-weight: 500; color: var(--muted); }
+.accounts-table th { font-size: var(--fs-body); font-weight: 600; }
 .accounts-table th:first-child, .accounts-table td:first-child { width: 22%; padding-left: 0; }
 .accounts-table th:nth-child(2) { width: 28%; }
 .accounts-table th:nth-child(3), .accounts-table th:nth-child(4) { width: 15%; }

@@ -129,8 +129,22 @@ def test_term_management_page_renders_list_search_and_create_dialog(app):
     assert response.status_code == 200
     body = response.get_data(as_text=True)
     assert '学期管理' in body and '课程总数' in body
-    assert 'id="termRows"' in body and 'id="termFilter"' in body
+    assert 'id="termRows"' in body and 'id="termNameFilter"' in body
+    assert re.search(r'<th\b[^>]*>\s*课程总数\s*</th>', body)
     assert 'id="termDialog"' in body and 'js/pages/terms.js' in body
+
+
+@pytest.mark.parametrize(('route', 'buttons'), [
+    ('/admin/accounts', ('accountNameFilter', 'accountUsernameFilter', 'accountRoleFilter', 'accountStatusFilter')),
+    ('/admin/courses', ('courseNameFilter', 'courseTermFilter', 'courseTeacherFilter')),
+    ('/admin/terms', ('termNameFilter',)),
+    ('/admin/audit', ('auditActorFilter', 'auditActionFilter', 'auditTargetFilter', 'auditCostFilter')),
+])
+def test_management_tables_include_column_filters(app, route, buttons):
+    body = app.test_client().get(route).get_data(as_text=True)
+    assert 'js/table-filters.js' in body and 'css/table-filters.css' in body
+    for button in buttons:
+        assert re.search(rf'<button\b(?=[^>]*id="{button}")(?=[^>]*\bdisabled\b)[^>]*', body)
 
 
 def test_admin_account_page_provides_management_form_and_list(app):

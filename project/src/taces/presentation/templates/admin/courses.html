@@ -1,8 +1,10 @@
 {% extends "base.html" %}
+{% from "_table_filter.html" import filter_heading %}
 {% from "_date_picker.html" import date_input, date_dialog %}
 
 {% block title %}课程管理 · TACES{% endblock %}
 {% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/table-filters.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/accounts.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/courses.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/date-picker.css') }}">
@@ -30,7 +32,12 @@
     <div class="accounts-table-wrap">
       <table class="accounts-table courses-table">
         <thead>
-          <tr><th scope="col">课程</th><th scope="col">学期</th><th scope="col">任课教师</th><th scope="col">操作</th></tr>
+          <tr>
+            <th scope="col">{{ filter_heading('courseNameFilter', '课程') }}</th>
+            <th scope="col">{{ filter_heading('courseTermFilter', '学期') }}</th>
+            <th scope="col">{{ filter_heading('courseTeacherFilter', '任课教师') }}</th>
+            <th scope="col">操作</th>
+          </tr>
         </thead>
         <tbody id="courseRows"></tbody>
       </table>
@@ -164,6 +171,7 @@
 {% endblock %}
 
 {% block scripts %}
+<script src="{{ url_for('static', filename='js/table-filters.js') }}"></script>
 <script src="{{ url_for('static', filename='js/date-picker.js') }}"></script>
 <script src="{{ url_for('static', filename='js/pages/courses.js') }}"></script>
 {% endblock %}

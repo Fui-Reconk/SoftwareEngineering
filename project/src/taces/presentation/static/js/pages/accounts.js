@@ -13,6 +13,7 @@
   const loadingNote = byId('accountsLoading');
   const listError = byId('accountsError');
   const retry = byId('accountsRetry');
+  const clearFilters = byId('accountsClearFilters');
   const more = byId('accountsMore');
   const dialog = byId('accountDialog');
   const create = byId('accountCreate');
@@ -42,6 +43,42 @@
   let loading = false;
   let saving = false;
   let retryReset = true;
+  let loaded = false;
+  let hasMore = false;
+  let accountItems = [];
+  let allPages = null;
+  let visibleLimit = PAGE_SIZE;
+  let retrySnapshot = false;
+  let snapshotReady = false;
+  let snapshotFailed = false;
+  let snapshotSerial = 0;
+  let operationId = 0;
+  let authEpoch = 0;
+  const tableFilters = window.TacesTableFilters?.create({
+    columns: [
+      { key: 'name', title: '姓名', button: 'accountNameFilter', value: account => account.display_name || '',
+        label: account => account.display_name || '姓名待设置' },
+      { key: 'username', title: '职工号 / 账号', button: 'accountUsernameFilter', value: account => account.username },
+      { key: 'role', title: '角色', button: 'accountRoleFilter', value: account => account.role,
+        label: account => roles[account.role] || account.role },
+      { key: 'status', title: '状态', button: 'accountStatusFilter', value: account => String(account.is_active),
+        label: account => account.is_active ? '启用' : '停用' },
+    ],
+    getRows: () => accountItems,
+    ensureRows: ensureAllAccounts,
+    refreshRows: () => ensureAllAccounts(true),
+    onChange: () => { visibleLimit = PAGE_SIZE; renderAccounts(); },
+    onClose: () => {
+      if (!allPages) return;
+      allPages.controller?.abort();
+      snapshotSerial++;
+      operationId++;
+      loading = false;
+      loadingNote.hidden = true;
+      loadingNote.textContent = '正在加载账号…';
+      updateControls();
+    },
+  });
 
   function updateControls() {
     const busy = loading || saving;
@@ -50,7 +87,9 @@
     close.disabled = busy;
     more.disabled = busy;
     retry.disabled = busy;
+    clearFilters.disabled = busy;
     rowButtons.forEach((button) => { button.disabled = busy; });
+    tableFilters?.setDisabled(busy || !loaded);
   }
 
   function clearMessages() {
@@ -132,15 +171,138 @@
     window.location.replace('/login?next=%2Fadmin%2Faccounts');
   }
 
+  async function currentAccountAccess() {
+    try {
+      const latest = await window.API.get('/api/auth/me');
+      if (!latest?.account || latest.account.user_id !== session?.account.user_id) return 401;
+      if (latest.account.role !== 'admin') return 403;
+      authEpoch++;
+      return 200;
+    } catch (failure) {
+      return failure.status === 401 || failure.status === 403 ? failure.status : 0;
+    }
+  }
+
+  function renderAccounts() {
+    if (!loaded) return;
+    const visible = tableFilters ? tableFilters.apply(accountItems) : accountItems;
+    rows.textContent = '';
+    rowButtons = [];
+    if (tableFilters?.hasFilters() && !snapshotReady) {
+      empty.hidden = more.hidden = true;
+      clearFilters.hidden = !snapshotFailed;
+      updateControls();
+      return;
+    }
+    clearFilters.hidden = !(snapshotFailed && tableFilters?.hasFilters());
+    visible.slice(0, visibleLimit).forEach(addRow);
+    empty.textContent = tableFilters?.hasFilters() ? '没有符合筛选条件的账号。' : '还没有账号。';
+    empty.hidden = visible.length !== 0 || (hasMore && tableFilters?.hasFilters());
+    more.hidden = visibleLimit >= visible.length && !hasMore;
+    updateControls();
+  }
+
+  async function ensureAllAccounts(force = false) {
+    if (snapshotReady && !force) return;
+    if (allPages && allPages.serial === snapshotSerial) return allPages.promise;
+    const serial = ++snapshotSerial;
+    const operation = ++operationId;
+    const authAtStart = authEpoch;
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const promise = (async () => {
+      loading = true;
+      retrySnapshot = true;
+      listError.hidden = retry.hidden = true;
+      loadingNote.hidden = false;
+      updateControls();
+      try {
+        const result = await window.API.get('/api/admin/accounts/filter-snapshot', controller ? { signal: controller.signal } : undefined);
+        if (serial !== snapshotSerial) throw new Error('账号筛选已取消。');
+        authEpoch++;
+        if (!result || !Array.isArray(result.accounts)) throw new Error('账号筛选数据格式有误，请重试。');
+        const collected = result.accounts;
+        const seen = new Set();
+        collected.forEach(account => {
+          if (!account || typeof account.user_id !== 'string' || typeof account.username !== 'string'
+              || seen.has(account.user_id)) throw new Error('账号筛选数据格式有误，请重试。');
+          seen.add(account.user_id);
+        });
+        collected.sort((left, right) => left.username < right.username ? -1 : left.username > right.username ? 1 : 0);
+        accountItems = collected;
+        offset = accountItems.length;
+        hasMore = false;
+        loaded = true;
+        snapshotReady = true;
+        snapshotFailed = false;
+        retrySnapshot = false;
+        renderAccounts();
+      } catch (failure) {
+        let status = failure.status;
+        let authFailure = status === 401 || status === 403;
+        if (serial !== snapshotSerial && authFailure && authEpoch !== authAtStart) {
+          status = await currentAccountAccess();
+          if (status === 200) throw failure;
+          authFailure = true;
+        }
+        if (serial !== snapshotSerial && !authFailure) throw failure;
+        if (authFailure) {
+          snapshotSerial++;
+          operationId++;
+          loading = false;
+          loadingNote.hidden = true;
+        }
+        if (authFailure) {
+          accountItems = [];
+          rows.textContent = '';
+          rowButtons = [];
+          loaded = false;
+          hasMore = false;
+          empty.hidden = more.hidden = true;
+        }
+        if (status === 401) loginAgain();
+        else if (status === 403 || (authFailure && status === 0)) {
+          workspace.hidden = true;
+          denied.textContent = status === 403 ? '当前账号没有管理权限。' : '无法确认账号状态，请刷新页面重试。';
+          denied.hidden = false;
+        }
+        else {
+          snapshotFailed = true;
+          listError.textContent = failure.message || '账号筛选数据取不到，请重试。';
+          listError.hidden = retry.hidden = false;
+          renderAccounts();
+        }
+        updateControls();
+        throw failure;
+      } finally {
+        if (operation === operationId) {
+          loading = false;
+          loadingNote.hidden = true;
+          loadingNote.textContent = '正在加载账号…';
+          updateControls();
+        }
+      }
+    })();
+    allPages = { serial, promise, controller };
+    try { await promise; } finally { if (allPages?.promise === promise) allPages = null; }
+  }
+
   async function loadAccounts(reset) {
     if (loading) return;
+    const operation = ++operationId;
     loading = true;
+    retrySnapshot = false;
     retryReset = reset;
     listError.hidden = true;
     retry.hidden = true;
     loadingNote.hidden = false;
     if (reset) {
       offset = 0;
+      snapshotReady = false;
+      snapshotFailed = false;
+      loaded = false;
+      hasMore = false;
+      accountItems = [];
+      visibleLimit = PAGE_SIZE;
       rows.textContent = '';
       rowButtons = [];
       empty.hidden = true;
@@ -150,24 +312,41 @@
     try {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE), offset: String(offset) });
       const page = await window.API.get(`/api/admin/accounts?${params.toString()}`);
+      if (operation !== operationId) return false;
+      authEpoch++;
       if (!page || !Array.isArray(page.accounts)) throw new Error('账号列表格式有误，请稍后重试。');
-      page.accounts.forEach(addRow);
+      accountItems.push(...page.accounts);
       offset += page.accounts.length;
-      empty.hidden = offset !== 0;
-      more.hidden = page.accounts.length < PAGE_SIZE;
+      hasMore = page.accounts.length === PAGE_SIZE;
+      loaded = true;
+      renderAccounts();
+      return true;
     } catch (failure) {
+      if (operation !== operationId) return false;
       if (failure.status === 401) {
         loginAgain();
         return;
+      }
+      if (failure.status === 403) {
+        accountItems = [];
+        rows.textContent = '';
+        rowButtons = [];
+        loaded = false;
+        workspace.hidden = true;
+        denied.hidden = false;
+        return false;
       }
       listError.textContent = failure.message || '账号列表取不到，请重试。';
       listError.hidden = false;
       more.hidden = true;
       retry.hidden = false;
+      return false;
     } finally {
-      loading = false;
-      loadingNote.hidden = true;
-      updateControls();
+      if (operation === operationId) {
+        loading = false;
+        loadingNote.hidden = true;
+        updateControls();
+      }
     }
   }
 
@@ -224,7 +403,9 @@
       dialog.close();
       saved.textContent = message;
       saved.hidden = false;
-      await loadAccounts(true);
+      if (await loadAccounts(true) && tableFilters?.hasFilters()) {
+        try { await ensureAllAccounts(); } catch (ignored) { /* 列表中的重试入口保留 */ }
+      }
       focusAfterSave = true;
     } catch (failure) {
       if (failure.status === 401) {
@@ -246,9 +427,28 @@
   close.addEventListener('click', dismissDialog);
   dialog.addEventListener('cancel', (event) => { if (saving) event.preventDefault(); });
   dialog.addEventListener('close', () => { password.value = ''; });
-  more.addEventListener('click', () => loadAccounts(false));
-  retry.addEventListener('click', () => loadAccounts(retryReset));
+  more.addEventListener('click', () => {
+    const visible = tableFilters ? tableFilters.apply(accountItems) : accountItems;
+    visibleLimit += PAGE_SIZE;
+    if (visibleLimit - PAGE_SIZE < visible.length) renderAccounts();
+    else if (hasMore) return loadAccounts(false);
+  });
+  clearFilters.addEventListener('click', () => {
+    snapshotFailed = false;
+    listError.hidden = retry.hidden = clearFilters.hidden = true;
+    tableFilters?.clearAll();
+  });
+  retry.addEventListener('click', async () => {
+    if (retrySnapshot) {
+      try { await ensureAllAccounts(true); } catch (ignored) { /* 可再次重试 */ }
+      return;
+    }
+    if (await loadAccounts(retryReset) && tableFilters?.hasFilters()) {
+      try { await ensureAllAccounts(); } catch (ignored) { /* 可再次重试 */ }
+    }
+  });
 
+  updateControls();
   window.SHELL.ready.then((result) => {
     if (!result) return;
     session = result;

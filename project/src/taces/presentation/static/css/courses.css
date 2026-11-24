@@ -15,11 +15,6 @@
 .accounts-form .term-create-fields { gap: 12px; padding: 12px; border-radius: 8px; background: var(--raised); }
 .term-create-inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .term-create-fields .btn { min-height: 40px; }
-@media (max-width: 480px) {
-  .courses-table th:first-child, .courses-table td:first-child { width: 35%; }
-  .courses-table th:nth-child(2), .courses-table th:nth-child(3) { width: 22%; }
-}
-
 .course-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
 .course-checkbox { display: flex; align-items: center; gap: 8px; font-weight: 500; }
 .course-dimension-rows { display: grid; gap: 12px; margin: 12px 0; }
@@ -36,9 +31,12 @@
 }
 
 @media (max-width: 600px) {
-  .courses-table, .courses-table tbody { display: block; }
-  .courses-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .courses-table, .courses-table thead, .courses-table tbody { display: block; }
   .courses-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 16px 0; border-bottom: 1px solid var(--rule); }
+  .courses-table thead tr { display: flex; align-items: center; flex-wrap: wrap; gap: 0 14px; padding: 0 0 8px; }
+  .courses-table thead th { padding: 0; border: 0; }
+  .courses-table thead th:not(:last-child) { width: auto; }
+  .courses-table thead th:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .courses-table td, .courses-table td:first-child, .courses-table td:last-child {
     display: block; width: auto; min-width: 0; padding: 0; border: 0; text-align: left;
   }

@@ -56,12 +56,12 @@ window.Charts = (() => {
   });
 
   /* 竖柱图，一档一根 */
-  function bars(host, { labels, values, format = fmt.int, height = 200, unit = '' } = {}) {
+  function bars(host, { labels, values, shares, format = fmt.int, height = 200, unit = '' } = {}) {
     const w = host.clientWidth;
     host.textContent = '';
     if (!w || !values.length) return;
     const c = PALETTE(host);
-    const pad = { t: 12, r: 6, b: 26, l: 34 };
+    const pad = { t: 12, r: 6, b: 42, l: 34 };
     const plotW = w - pad.l - pad.r;
     const plotH = height - pad.t - pad.b;
     // 全零时也要有个刻度，否则 ticks(0) 会算出 NaN
@@ -70,7 +70,7 @@ window.Charts = (() => {
     const high = list[list.length - 1];
     const svg = node('svg', {
       width: w, height, viewBox: `0 0 ${w} ${height}`, role: 'img',
-      'aria-label': labels.map((l, i) => `${l} ${format(values[i])}${unit}`).join('；'),
+      'aria-label': labels.map((label, i) => `${label} ${format(values[i])}${unit} · ${shares[i]}`).join('；'),
     }, host);
     /* 透明的接指针面，保证空白处也能读到悬停位置 */
     node('rect', { x: 0, y: 0, width: w, height, fill: 'none', 'pointer-events': 'all' }, svg);
@@ -89,7 +89,6 @@ window.Charts = (() => {
 
     const slot = plotW / values.length;
     const barW = Math.min(64, slot * 0.52);
-    const total = values.reduce((a, b) => a + b, 0);
     const columns = [];
 
     values.forEach((v, i) => {
@@ -98,10 +97,9 @@ window.Charts = (() => {
       columns.push(node('rect', {
         x, y: Math.round(pad.t + plotH - h), width: Math.round(barW), height: Math.round(h), fill: c.hue,
       }, svg));
-      text(svg, labels[i], {
-        x: Math.round(pad.l + slot * i + slot / 2), y: height - 8,
-        'text-anchor': 'middle', fill: c.ink, 'font-size': 12,
-      });
+      const axisLabel = { x: Math.round(pad.l + slot * i + slot / 2), 'text-anchor': 'middle', fill: c.ink };
+      text(svg, labels[i], { ...axisLabel, y: height - 24, 'font-size': 12 });
+      text(svg, shares[i], { ...axisLabel, y: height - 8, 'font-size': 11 });
     });
 
     /* 悬停读数：指到哪一档，就把那一档的条数和占比写在条的上方，其余几档压暗 */
@@ -111,8 +109,7 @@ window.Charts = (() => {
 
     const show = (i) => {
       const v = values[i];
-      tip.textContent = `${labels[i]} · ${format(v)}${unit}`
-        + (total ? ` · ${fmt.pct(1)(v / total)}` : '');
+      tip.textContent = `${labels[i]} · ${format(v)}${unit} · ${shares[i]}`;
       tip.hidden = false;
       const half = tip.offsetWidth / 2;
       const centre = pad.l + slot * i + slot / 2;

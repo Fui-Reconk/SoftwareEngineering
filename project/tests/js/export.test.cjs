@@ -12,7 +12,7 @@ const publication = '0123456789abcdef0123456789abcdef';
 const published = { state: 'published', publicationId: publication, courseCode: 'CS-1',
   courseTitle: '课程', term: '秋', responses: 5, enrolled: 6, pooledMean: 3, interval: 1,
   spread: 0, distinguishable: false, dimensions: [{ name: 'A', value: 3 }],
-  distribution: [1, 2, 3, 4, 5].map(score => ({ score, count: 1 })),
+  distribution: [1, 2, 3, 4, 5].map(score => ({ score, count: 1, percentage: 20 })),
   openText: { responses: 0, terms: [] }, publishedAt: '2026-10-28T10:00:00+08:00' };
 
 async function page(data = published, failure = null) {

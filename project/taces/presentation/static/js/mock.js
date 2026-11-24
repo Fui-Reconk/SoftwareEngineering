@@ -30,6 +30,7 @@
     responses: 235,
     enrolled: 287,
     publishedAt: '2026-06-30T10:13:00+08:00',
+    epsilon: 0.1,
     budgetExhausted: false,
     pooledMean: 3.86,
     interval: 0.39,
@@ -40,13 +41,9 @@
       { name: '教学方法', value: 3.84 },
       { name: '考核方式', value: 3.72 },
     ],
-    distribution: [
-      { score: 1, count: 15 },
-      { score: 2, count: 52 },
-      { score: 3, count: 139 },
-      { score: 4, count: 310 },
-      { score: 5, count: 189 },
-    ],
+    distribution: [5, 17, 46, 104, 63].map((count, index) => ({
+      score: index + 1, count, percentage: Number((count * 100 / 235).toFixed(1)),
+    })),
     openText: {
       responses: 118,
       terms: [

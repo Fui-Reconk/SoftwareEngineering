@@ -60,15 +60,18 @@ test('the real histogram counts complete evaluations instead of individual dimen
   const { elements, charts } = await render({ state: 'published', courseCode: 'synthetic',
     publicationId: 'a'.repeat(32),
     courseTitle: 'Synthetic', term: 'test', responses: 6, enrolled: 8,
-    pooledMean: 3, interval: 4, spread: 0, distinguishable: false,
+    pooledMean: 3, interval: 4, spread: 0, distinguishable: false, epsilon: 0.123456,
     dimensions: [{ name: 'A', value: 3 }, { name: 'B', value: 3 }, { name: 'C', value: 3 }],
-    distribution: [1, 2, 3, 4, 5].map((score) => ({ score, count: score === 3 ? 2 : 1 })),
-    openText: { responses: 0, terms: [] }, publishedAt: '2026-10-27T12:00:00+08:00',
+    distribution: [1, 2, 3, 4, 5].map((score) => ({ score, count: score === 3 ? 2 : 1, percentage: score === 3 ? 33.3 : 16.7 })),
+    openText: { responses: 1, terms: [{ word: '互动', count: 1 }] }, publishedAt: '2026-10-27T12:00:00+08:00',
     budgetExhausted: true });
   assert.match(elements.get('record').textContent, /预算不足以再次发布/);
   assert.doesNotMatch(elements.get('record').textContent, /不会再更新/);
   assert.match(elements.get('courseSub').textContent, /已发评价码 8 个/);
   assert.doesNotMatch(elements.get('courseSub').textContent, /选课/);
   assert.equal(elements.get('ratingCount').textContent, '6 份有效评价');
+  assert.match(elements.get('sampleNote').textContent, /发布 ε 0\.123456/);
+  assert.equal(elements.get('openTextCount').textContent, '评语份数估计：1');
+  assert.deepEqual(Array.from(charts[0].shares), ['16.7%', '16.7%', '33.3%', '16.7%', '16.7%']);
   assert.equal(charts[0].unit, ' 份');
 });

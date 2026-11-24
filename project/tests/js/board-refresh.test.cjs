@@ -12,7 +12,7 @@ const snapshot = (id = firstId, changes = {}) => ({
   courseCode: 'course-1', courseTitle: '数据结构', term: '2026秋', responses: 5, enrolled: 6,
   pooledMean: 3, interval: 1, spread: 0, distinguishable: false,
   dimensions: [{ name: '教学内容', value: 3 }],
-  distribution: [1, 2, 3, 4, 5].map(score => ({ score, count: score === 3 ? 5 : 0 })),
+  distribution: [1, 2, 3, 4, 5].map(score => ({ score, count: score === 3 ? 5 : 0, percentage: score === 3 ? 100 : 0 })),
   openText: { responses: 1, terms: [{ word: '反馈', count: 1 }] },
   publishedAt: '2026-10-28T12:00:00+08:00', ...changes,
 });
@@ -81,7 +81,7 @@ test('updated charts and export target replace the old snapshot without accumula
   view.elements.get('exportError').hidden = false;
   view.elements.get('exportError').textContent = '之前的导出失败';
   view.queue.push(snapshot(nextId, { charged: true, responses: 6, enrolled: 7,
-    distribution: [1, 2, 3, 4, 5].map(score => ({ score, count: score === 5 ? 6 : 0 })),
+    distribution: [1, 2, 3, 4, 5].map(score => ({ score, count: score === 5 ? 6 : 0, percentage: score === 5 ? 100 : 0 })),
     openText: { responses: 0, terms: [] } }));
   await view.click();
   assert.match(view.elements.get('currentPublication').textContent, new RegExp(nextId));

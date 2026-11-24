@@ -39,7 +39,8 @@
 
     setText('pooledMean', f.dec(2)(data.pooledMean));
     setText('interval', `±${f.dec(2)(data.interval)}`);
-    setText('sampleNote', `90% 噪声区间，n=${f.int(data.responses)}`);
+    const publicationEpsilon = data.epsilon == null ? '发布 ε 未记录' : `发布 ε ${data.epsilon}`;
+    setText('sampleNote', `90% 噪声区间 · n=${f.int(data.responses)} · ${publicationEpsilon}`);
 
     const spread = f.dec(2)(data.spread);
     const interval = f.dec(2)(data.interval);
@@ -80,6 +81,7 @@
     window.Charts.bars(histogram, {
       labels: data.distribution.map((bin) => `${bin.score} 分`),
       values: data.distribution.map((bin) => bin.count),
+      shares: data.distribution.map((bin) => `${f.dec(1)(bin.percentage)}%`),
       format: f.int,
       height: 208,
       unit: ' 份',
@@ -161,7 +163,7 @@
     el('words').hidden = true;
     el('wordlist').textContent = '';
     if (!openText || !openText.terms || openText.terms.length === 0) return;
-    setText('openTextCount', `${f.int(openText.responses)} 条评语`);
+    setText('openTextCount', `评语份数估计：${f.int(openText.responses)}`);
     const list = el('wordlist');
     const max = Math.max(...openText.terms.map((term) => term.count));
     list.textContent = '';
@@ -261,7 +263,7 @@
       && Array.isArray(data.dimensions) && data.dimensions.length > 0
       && data.dimensions.every((item) => item && typeof item.name === 'string' && number(item.value))
       && Array.isArray(data.distribution) && data.distribution.length > 0
-      && data.distribution.every((item) => item && number(item.score) && number(item.count))
+      && data.distribution.every((item) => item && number(item.score) && number(item.count) && number(item.percentage))
       && data.openText && number(data.openText.responses) && Array.isArray(data.openText.terms)
       && data.openText.terms.every((item) => item && typeof item.word === 'string' && number(item.count));
   }

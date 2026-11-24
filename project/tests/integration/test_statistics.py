@@ -52,6 +52,7 @@ def test_publication_is_bounded_cached_and_never_contains_private_words(staff):
     assert data["courseCode"] == "c1" and data["courseTitle"] == "数据结构"
     assert data["responses"] == data["enrolled"] == 5
     assert data["publishedAt"].endswith("+08:00")
+    assert data["epsilon"] == .1
     assert 1 <= data["pooledMean"] <= 5 and 0 < data["interval"] <= 4
     assert 0 <= data["spread"] <= 4 and type(data["distinguishable"]) is bool
     assert all(1 <= item["value"] <= 5 for item in data["dimensions"])
@@ -87,6 +88,7 @@ def test_policy_revision_creates_new_publication(staff):
         con.execute("UPDATE main.privacy_policy SET epsilon_micros=200000,revision=revision+1")
     second = client.get("/api/courses/c1/statistics").json["data"]
     assert second["publicationId"] != first["publicationId"]
+    assert first["epsilon"] == .1 and second["epsilon"] == .2
     assert publication_counts(staff)[:2] == (2, 300000)
 
 

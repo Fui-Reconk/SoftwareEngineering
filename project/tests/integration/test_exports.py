@@ -1,4 +1,5 @@
 import csv
+import json
 from io import BytesIO, StringIO
 
 import pytest
@@ -107,10 +108,15 @@ def test_csv_reuses_exact_publication_without_spending_or_resampling(staff):
     values = csv_values(teacher.get("/api/courses/c1/export?format=csv"))
     assert values["publicationId"] == data["publicationId"]
     assert values["courseTitle"] == "数据结构"
+    assert values["epsilon"] == "0.1"
     for key in ("pooledMean", "interval", "spread", "responses", "enrolled"):
         assert float(values[key]) == data[key]
     for row in data["dimensions"]:
         assert float(values["dimension:" + row["name"]]) == row["value"]
+    for bucket in data["distribution"]:
+        percent = 20 * bucket["count"]
+        assert bucket["percentage"] == percent
+        assert values[f"scoreShare:{bucket['score']}"] == f"{percent:.1f}%"
     assert values["publishedAt"] == data["publishedAt"]
     assert "private-secret" not in str(values)
     assert publication_counts(staff) == before
@@ -123,11 +129,36 @@ def test_explicit_old_snapshot_and_export_before_new_publication(staff):
     seed_responses(staff, 1)
     # Export never triggers publication, even with fresh unreported submissions.
     assert csv_values(teacher.get("/api/courses/c1/export?format=csv"))["responses"] == "5"
+    updated = staff["client"].patch("/api/admin/config", json={"epsilon": .234567}, headers=staff["headers"])
+    assert updated.status_code == 200
     second = teacher.get("/api/courses/c1/statistics").json["data"]
     assert second["responses"] == 6
     values = csv_values(teacher.get("/api/courses/c1/export?format=csv&publication=" + first["publicationId"]))
     assert values["publicationId"] == first["publicationId"] and values["responses"] == "5"
-    assert publication_counts(staff)[:2] == (2, 200000)
+    assert values["epsilon"] == "0.1"
+    assert second["epsilon"] == .234567
+    assert publication_counts(staff)[:2] == (2, 334567)
+
+
+def test_old_snapshot_without_epsilon_keeps_its_counts_and_displays_rounded_shares(staff):
+    teacher, first = published(staff)
+    with staff["db"].transaction() as con:
+        payload = json.loads(con.execute("SELECT payload FROM main.agg_result").fetchone()[0])
+        payload.pop("epsilon", None)
+        payload.update(
+            responses=16, enrolled=16,
+            distribution=[{"score": score, "count": count} for score, count in enumerate([1, 1, 3, 5, 6], 1)],
+        )
+        con.execute("UPDATE main.agg_result SET payload=?", (json.dumps(payload),))
+
+    saved = teacher.get("/api/courses/c1/statistics").json["data"]
+    assert saved["publicationId"] == first["publicationId"] and saved["charged"] is False
+    assert saved["epsilon"] is None
+    assert [row["percentage"] for row in saved["distribution"]] == [6.3, 6.3, 18.8, 31.3, 37.5]
+    values = csv_values(teacher.get("/api/courses/c1/export?format=csv"))
+    assert values["epsilon"] == "历史快照未记录"
+    assert values["score:1"] == "1" and values["scoreShare:1"] == "6.3%"
+    assert publication_counts(staff)[:2] == (1, 100000)
 
 
 @pytest.mark.parametrize("role", ["admin", "auditor", "other_teacher"])
@@ -168,6 +199,8 @@ def test_pdf_contains_chinese_and_exact_saved_numbers(staff):
     assert "教学内容" in text and "发布快照" in text
     assert data["publicationId"] in text
     assert str(data["pooledMean"]) in text and str(data["interval"]) in text
+    assert "发布时 ε" in text and "0.1" in text
+    assert "1 分占比" in text and f"{20 * data['distribution'][0]['count']:.1f}%" in text
     assert "private-secret" not in text
     assert publication_counts(staff)[:2] == (1, 100000)
 

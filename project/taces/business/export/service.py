@@ -15,21 +15,26 @@ from taces.business.auth.policy import require_course_access, require_permission
 from taces.business.auth.service import invalid
 from taces.business.common import course_row, identifier, write_audit
 from taces.business.errors import ServiceError
+from taces.business.stats.service import distribution_with_percentages
 
 
 PDF_LOCK = RLock()
 LABELS = {"publicationId": "发布编号", "courseCode": "课程编号", "courseTitle": "课程名称", "term": "学期",
           "teacherName": "教师姓名",
-          "publishedAt": "发布时间", "responses": "参与份数（公开）", "enrolled": "发行码数（公开）",
+          "publishedAt": "发布时间", "epsilon": "发布时 ε", "responses": "参与份数（公开）", "enrolled": "发行码数（公开）",
           "pooledMean": "加权均分", "interval": "同时噪声误差界", "spread": "维度差距", "distinguishable": "是否可区分"}
 
 
 def snapshot_rows(data):
-    rows = [(key, data[key]) for key in LABELS]
+    metadata = {**data, "epsilon": data.get("epsilon") or "历史快照未记录"}
+    rows = [(key, metadata[key]) for key in LABELS]
     if data.get("teacherNameNote"):
         rows.append(("teacherNameNote", data["teacherNameNote"]))
     rows.extend(("dimension:" + row["name"], row["value"]) for row in data["dimensions"])
-    rows.extend(("score:" + str(row["score"]), row["count"]) for row in data["distribution"])
+    for bucket in distribution_with_percentages(data["distribution"]):
+        score = bucket["score"]
+        rows.append((f"score:{score}", bucket["count"]))
+        rows.append((f"scoreShare:{score}", f"{bucket['percentage']:.1f}%"))
     rows.append(("openText.responses", data["openText"]["responses"]))
     rows.extend(("term:" + row["word"], row["count"]) for row in data["openText"]["terms"])
     return rows
@@ -89,12 +94,14 @@ def render_pdf(data):
                     label = "维度：" + key.removeprefix("dimension:")
                 elif key.startswith("score:"):
                     label = "评分档：" + key.removeprefix("score:")
+                elif key.startswith("scoreShare:"):
+                    label = key.removeprefix("scoreShare:") + " 分占比"
                 elif key.startswith("term:"):
                     label = "词频：" + key.removeprefix("term:")
                 elif key == "teacherNameNote":
                     label = "教师姓名说明"
                 else:
-                    label = "开放题噪声份数"
+                    label = "评语份数（估计）"
             rows.append([Paragraph(escape(label), body), Paragraph(escape(str(value)), body)])
         table = Table(rows, colWidths=[170, 340], repeatRows=1, hAlign="LEFT")
         table.setStyle(TableStyle([

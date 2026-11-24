@@ -11,6 +11,23 @@ from taces.business.privacy.mechanism import VOCABULARY, release
 from taces.business.timezone import shanghai_stamp, utc_stamp
 
 
+def distribution_with_percentages(distribution):
+    total = sum(bucket["count"] for bucket in distribution)
+    result = []
+    for bucket in distribution:
+        tenths, remainder = divmod(bucket["count"] * 1000, total)
+        # Round half up to a tenth of a percent using the released counts.
+        percentage = (tenths + (remainder * 2 >= total)) / 10
+        result.append({**bucket, "percentage": percentage})
+    return result
+
+
+def publication_response(data, *, charged, exhausted):
+    return {**data, "epsilon": data.get("epsilon"),
+            "distribution": distribution_with_percentages(data["distribution"]),
+            "charged": charged, "budgetExhausted": exhausted}
+
+
 def aggregate(connection, course_id, dimensions):
     rows = connection.execute(
         "SELECT r.submission_id,r.dim_id,r.score,t.content FROM evaluation.rating r "
@@ -86,6 +103,7 @@ class StatisticsService:
             data = {"state": "published", "publicationId": uuid4().hex,
                     "courseCode": course_id, "courseTitle": course["name"], "term": course["term"],
                     "teacherName": actor["display_name"],
+                    "epsilon": cost / 1_000_000,
                     "responses": n,
                     "enrolled": con.execute("SELECT count(*) FROM identity.enroll_code WHERE course_id=?", (course_id,)).fetchone()[0],
                     "publishedAt": shanghai_stamp(published_at),
@@ -100,9 +118,9 @@ class StatisticsService:
             con.execute("INSERT INTO main.agg_result (publication_id,course_id,data_version,policy_revision,payload,published_at) VALUES (?,?,?,?,?,?)",
                         (data["publicationId"], course_id, state["data_version"], policy["revision"], json.dumps(data, ensure_ascii=False), published_at))
             write_audit(con, actor["user_id"], "statistics.publish", course_id=course_id, eps_cost_micros=cost)
-            return {**data, "charged": True, "budgetExhausted": remaining - cost < cost}
+            return publication_response(data, charged=True, exhausted=remaining - cost < cost)
 
     @staticmethod
     def _saved(con, actor, course, saved, exhausted):
         write_audit(con, actor["user_id"], "statistics.read", course_id=course["course_id"])
-        return {**json.loads(saved["payload"]), "charged": False, "budgetExhausted": exhausted}
+        return publication_response(json.loads(saved["payload"]), charged=False, exhausted=exhausted)

@@ -4,9 +4,9 @@ from taces.business.errors import ServiceError
 
 
 PERMISSIONS = {
-    "admin": frozenset({"accounts:manage", "courses:manage", "audit:read", "privacy:configure"}),
+    "admin": frozenset({"accounts:manage", "courses:manage", "audit:read", "privacy:configure", "budgets:read"}),
     "teacher": frozenset({"courses:own", "statistics:own", "exports:own"}),
-    "auditor": frozenset({"audit:read"}),
+    "auditor": frozenset({"audit:read", "budgets:read"}),
 }
 
 

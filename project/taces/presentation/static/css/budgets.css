@@ -1,0 +1,14 @@
+.budget-table { width: 100%; border-collapse: collapse; text-align: left; }
+.budget-table th, .budget-table td { padding: 12px 8px; border-bottom: 1px solid var(--rule); }
+.budget-table th { font-size: var(--fs-body); font-weight: 600; }
+.budget-table .table-filter-header { white-space: nowrap; }
+.budget-table th:first-child, .budget-table td:first-child { padding-left: 0; }
+.budget-course { width: 40%; overflow-wrap: anywhere; }
+.budget-course-id { display: block; color: var(--muted); font-size: var(--fs-small); }
+.budget-amount { text-align: right; white-space: nowrap; }
+.budget-table td:last-child { font-weight: 600; }
+.budget-note { margin-top: 16px; }
+@media (max-width: 600px) {
+  .budget-table th, .budget-table td { padding: 10px 4px; }
+  .budget-table .table-filter-header { gap: 0; }
+}

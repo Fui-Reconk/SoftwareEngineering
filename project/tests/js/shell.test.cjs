@@ -77,9 +77,9 @@ test('admin has account management, configuration and audit destinations without
   assert.equal(nav.hidden, false);
   assert.deepEqual(nav.children.map((link) => [link.textContent, link.href]), [
     ['账号管理', '/admin/accounts'], ['学期管理', '/admin/terms'], ['课程管理', '/admin/courses'],
-    ['隐私参数', '/admin/config'], ['查询留痕', '/admin/audit'],
+    ['隐私参数', '/admin/config'], ['课程预算', '/admin/budgets'], ['查询留痕', '/admin/audit'],
   ]);
-  assert.equal(nav.children[4].attributes['aria-current'], 'page');
+  assert.equal(nav.children[5].attributes['aria-current'], 'page');
   assert.equal(view.elements.get('courseSection').hidden, true);
   assert.equal(view.csrf.content, 'test-csrf');
 });
@@ -110,10 +110,10 @@ test('term management is marked as the current destination for an admin', async 
   assert.equal(view.elements.get('staffNav').children[1].attributes['aria-current'], 'page');
 });
 
-test('auditor has only the audit destination and never calls the courses endpoint', async () => {
-  const view = await render('auditor', { pathname: '/admin/audit' });
+test('auditor has budget and audit destinations without calling the courses endpoint', async () => {
+  const view = await render('auditor', { pathname: '/admin/budgets' });
   assert.deepEqual(view.requests, ['/api/auth/me']);
-  assert.deepEqual(view.elements.get('staffNav').children.map((link) => link.href), ['/admin/audit']);
+  assert.deepEqual(view.elements.get('staffNav').children.map((link) => link.href), ['/admin/budgets', '/admin/audit']);
   assert.equal(view.elements.get('staffNav').children[0].attributes['aria-current'], 'page');
   assert.equal(view.elements.get('courseSection').hidden, true);
 });

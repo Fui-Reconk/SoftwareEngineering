@@ -147,6 +147,13 @@
       }
       return CONFIG;
     },
+    '/api/admin/budgets': function () {
+      const total = CONFIG.values.epsilonTotal;
+      return { budgets: window.MOCK['/api/courses'].courses.map(({ course_id, name, term }, index) => {
+        const used = index === 0 ? 0.1 : 0;
+        return { course_id, name, term, total, used, remaining: Number((total - used).toFixed(6)) };
+      }) };
+    },
     '/api/admin/audit': function (body, method, params) {
       const raw = [
         ['2026-06-30T10:13:00+08:00', '李砚秋', '查看统计', '数据结构', 'SE201-03', 0],

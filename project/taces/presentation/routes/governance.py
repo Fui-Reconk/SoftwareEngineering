@@ -46,6 +46,12 @@ def config_patch():
     return jsonify(data=ConfigService(database(), service()).update(token(), body))
 
 
+@governance.get("/admin/budgets")
+@protected()
+def course_budgets():
+    return jsonify(data={"budgets": ConfigService(database(), service()).list_budgets(token())})
+
+
 @governance.get("/admin/audit")
 @protected()
 def audit_list():

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% from "_table_filter.html" import filter_heading %}
+
+{% block title %}课程预算 · TACES{% endblock %}
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/table-filters.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/budgets.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="title-row">
+  <h1>课程预算</h1>
+  <button class="btn" type="button" id="budgetRefresh" disabled>刷新余额</button>
+</div>
+<div class="table-wrap">
+  <table class="budget-table" aria-label="各课程隐私预算">
+    <thead>
+      <tr>
+        <th scope="col">{{ filter_heading('budgetCourseFilter', '课程') }}</th>
+        <th scope="col">{{ filter_heading('budgetTermFilter', '学期') }}</th>
+        <th scope="col" class="budget-amount">总额 ε</th>
+        <th scope="col" class="budget-amount">已用 ε</th>
+        <th scope="col" class="budget-amount">剩余 ε</th>
+      </tr>
+    </thead>
+    <tbody id="budgetRows"></tbody>
+  </table>
+</div>
+<p class="budget-note" id="budgetStatus" role="status">正在加载课程预算…</p>
+<p class="budget-note form-error" id="budgetError" role="alert" hidden></p>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/table-filters.js') }}"></script>
+<script src="{{ url_for('static', filename='js/pages/budgets.js') }}"></script>
+{% endblock %}

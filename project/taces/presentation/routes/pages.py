@@ -68,6 +68,11 @@ def admin_config():
     return render_template("admin/config.html", shell="staff")
 
 
+@pages.get("/admin/budgets")
+def admin_budgets():
+    return render_template("admin/budgets.html", shell="staff")
+
+
 @pages.get("/admin/audit")
 def admin_audit():
     return render_template("admin/audit.html", shell="staff")

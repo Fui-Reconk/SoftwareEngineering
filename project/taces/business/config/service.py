@@ -48,6 +48,18 @@ class ConfigService:
             require_permission(actor, "privacy:configure")
             return config_payload(con.execute("SELECT * FROM main.privacy_policy WHERE singleton=1").fetchone())
 
+    def list_budgets(self, token):
+        with self.auth._operation(token, "budgets.read") as (con, actor):
+            require_permission(actor, "budgets:read")
+            return [dict(row) for row in con.execute(
+                "SELECT c.course_id, c.name, c.term, "
+                "b.eps_total_micros / 1000000.0 AS total, "
+                "b.eps_used_micros / 1000000.0 AS used, "
+                "(b.eps_total_micros - b.eps_used_micros) / 1000000.0 AS remaining "
+                "FROM main.course c LEFT JOIN main.budget_ledger b ON b.course_id=c.course_id "
+                "ORDER BY c.term DESC, c.course_id"
+            )]
+
     def update(self, token, body):
         with self.auth._operation(token, "privacy.configure", write=True) as (con, actor):
             require_permission(actor, "privacy:configure")

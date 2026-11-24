@@ -139,6 +139,7 @@ def test_term_management_page_renders_list_search_and_create_dialog(app):
     ('/admin/courses', ('courseNameFilter', 'courseTermFilter', 'courseTeacherFilter')),
     ('/admin/terms', ('termNameFilter',)),
     ('/admin/audit', ('auditActorFilter', 'auditActionFilter', 'auditTargetFilter', 'auditCostFilter')),
+    ('/admin/budgets', ('budgetCourseFilter', 'budgetTermFilter')),
 ])
 def test_management_tables_include_column_filters(app, route, buttons):
     body = app.test_client().get(route).get_data(as_text=True)

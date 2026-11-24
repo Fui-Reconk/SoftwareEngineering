@@ -11,6 +11,7 @@ import re
 import secrets
 import time
 import unicodedata
+from threading import Lock
 from uuid import uuid4
 
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -23,6 +24,7 @@ PASSWORD_METHOD = "scrypt:32768:8:1"
 LOGIN_WINDOW = 900
 LOGIN_FAILURE_LIMIT = 5
 SESSION_LIMIT = 10
+ACCOUNT_FILTER_LOCK = Lock()
 
 
 def invalid(message="请求字段不合法。"):
@@ -224,6 +226,19 @@ class AuthService:
             return [public_account(row) for row in connection.execute(
                 "SELECT * FROM identity.account ORDER BY username LIMIT ? OFFSET ?", (limit, offset)
             )]
+
+    def account_filter_snapshot(self, token, filters):
+        with self._operation(token, "accounts.list") as (connection, account):
+            require_permission(account, "accounts:manage")
+            if filters:
+                raise invalid()
+            if not ACCOUNT_FILTER_LOCK.acquire(blocking=False):
+                raise ServiceError(503, "FILTER_SNAPSHOT_BUSY", "账号筛选数据正在读取，请稍后重试。")
+            try:
+                rows = connection.execute("SELECT * FROM identity.account ORDER BY username").fetchall()
+            finally:
+                ACCOUNT_FILTER_LOCK.release()
+        return {"accounts": [public_account(row) for row in rows]}
 
     def create_account(self, token, username, password, role, display_name):
         with self._operation(token, "accounts.create", write=True) as (connection, account):

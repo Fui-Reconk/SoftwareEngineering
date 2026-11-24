@@ -1,11 +1,17 @@
 """Role-controlled audit projection; no evaluation text or staff secrets."""
 
 from datetime import datetime, time, timedelta, timezone
+import hashlib
+import hmac
 import json
 import re
+import sqlite3
+from time import monotonic
 
 from taces.business.auth.policy import require_permission
 from taces.business.auth.service import invalid
+from taces.business.errors import ServiceError
+from taces.business.filter_cursor import cursor_number, cursor_pair
 from taces.business.common import identifier
 from taces.business.timezone import SHANGHAI, shanghai_stamp
 
@@ -16,6 +22,9 @@ ACTIONS = {"account.create": "创建账号", "account.update": "修改账号", "
            "term.create": "创建学期", "term.delete": "删除学期",
            "statistics.publish": "发布统计", "statistics.read": "读取统计", "statistics.refused": "暂缓发布",
            "privacy.configure": "修改隐私参数", "export.csv": "导出CSV", "export.pdf": "导出PDF"}
+
+FILTER_SNAPSHOT_BATCH = 1_000
+FILTER_SNAPSHOT_SECONDS = 2.0
 
 
 def date_bound(value, *, end=False):
@@ -62,13 +71,15 @@ class AuditService:
         self.database = database
         self.auth = auth
 
-    def list(self, token, filters):
+    def list(self, token, filters, *, snapshot=False):
         with self.auth._operation(token, "audit.read") as (con, actor):
             require_permission(actor, "audit:read")
-            if filters.keys() - {"from", "to", "course", "limit", "offset"}:
+            allowed = {"from", "to", "course"} | ({"watermark", "before"} if snapshot else {"limit", "offset"})
+            if filters.keys() - allowed:
                 raise invalid()
-            limit = page_number(filters.get("limit", "50"), 1, 100)
-            offset = page_number(filters.get("offset", "0"), 0, 2**31 - 1)
+            limit = None if snapshot else page_number(filters.get("limit", "50"), 1, 100)
+            offset = 0 if snapshot else page_number(filters.get("offset", "0"), 0, 2**31 - 1)
+            watermark, before = cursor_pair(filters) if snapshot else (None, None)
             start = date_bound(filters["from"])[0] if filters.get("from") else None
             end, exclusive = date_bound(filters["to"], end=True) if filters.get("to") else (None, False)
             if start and end and (start > end or (exclusive and start == end)):
@@ -84,35 +95,122 @@ class AuditService:
             if filters.get("course"):
                 conditions.append("l.course_id=?")
                 values.append(identifier(filters["course"]))
-            where = " WHERE " + " AND ".join(conditions) if conditions else ""
-            rows = con.execute(
-                "SELECT l.*,a.username,c.name FROM main.audit_log l "
-                "LEFT JOIN identity.account a ON a.user_id=l.actor "
-                "LEFT JOIN main.course c ON c.course_id=l.course_id" + where +
-                " ORDER BY audit_micros(l.ts) DESC,l.rowid DESC LIMIT ? OFFSET ?", (*values, limit + 1, offset),
-            ).fetchall()
-            accounts = {row["user_id"]: row["username"] for row in con.execute("SELECT user_id,username FROM identity.account")}
-            entries = []
-            for row in rows[:limit]:
-                action, _, target = row["action"].partition(":")
-                account_target = target if action in {"account.create", "account.update", "account.password"} else ""
-                term_target = target if action in {"term.create", "term.delete"} and re.fullmatch(r"(?!0000)[0-9]{4}[春秋]", target) else ""
-                account_change = None
-                if action == "account.update" and row["stat_type"]:
-                    try:
-                        candidate = json.loads(row["stat_type"])
-                        if (isinstance(candidate, dict) and set(candidate) == {"from", "to"}
-                                and all(isinstance(value, str) and re.fullmatch(r"[a-z0-9_.-]{3,64}", value)
-                                        for value in candidate.values())):
-                            account_change = candidate
-                    except (TypeError, ValueError):
-                        pass
-                entries.append({"at": shanghai_stamp(row["ts"]),
-                    "actor": row["username"] or ("系统" if row["actor"] == "system:bootstrap" else "历史账号"),
-                    "actorId": row["actor"] if re.fullmatch(r"[a-f0-9]{32}", row["actor"]) else None,
-                    "action": ACTIONS.get(action, "历史操作"), "target": row["name"] or term_target or accounts.get(target, "系统"),
-                    "targetId": account_target if re.fullmatch(r"[a-f0-9]{32}", account_target) else None,
-                    "accountChange": account_change,
-                    "epsCost": row["eps_cost_micros"] / 1_000_000})
-            courses = [dict(row) for row in con.execute("SELECT course_id,name FROM main.course ORDER BY course_id")]
-            return {"entries": entries, "next": offset + limit if len(rows) > limit else None, "courses": courses}
+            if snapshot:
+                deadline = monotonic() + FILTER_SNAPSHOT_SECONDS
+                con.set_progress_handler(lambda: int(monotonic() > deadline), 1000)
+            try:
+                next_cursor = None
+                if snapshot:
+                    if watermark is None:
+                        watermark = con.execute("SELECT MAX(rowid) FROM main.audit_log").fetchone()[0]
+                    ids = [] if watermark is None else con.execute(
+                        "SELECT rowid FROM main.audit_log WHERE rowid<=?" +
+                        (" AND rowid<?" if before is not None else "") +
+                        " ORDER BY rowid DESC LIMIT ?",
+                        (watermark, before, FILTER_SNAPSHOT_BATCH + 1) if before is not None
+                        else (watermark, FILTER_SNAPSHOT_BATCH + 1),
+                    ).fetchall()
+                    scanned = ids[:FILTER_SNAPSHOT_BATCH]
+                    if len(ids) > FILTER_SNAPSHOT_BATCH:
+                        next_cursor = str(scanned[-1][0])
+                    if scanned:
+                        conditions.extend(("l.rowid<=?", "l.rowid>=?"))
+                        values.extend((scanned[0][0], scanned[-1][0]))
+                where = " WHERE " + " AND ".join(conditions) if conditions else ""
+                source = "main.audit_log l NOT INDEXED" if snapshot else "main.audit_log l"
+                query = ("SELECT l.rowid AS audit_rowid,l.*,a.username,c.name,t.username AS target_username FROM " + source +
+                    " LEFT JOIN identity.account a ON a.user_id=l.actor "
+                    "LEFT JOIN main.course c ON c.course_id=l.course_id "
+                    "LEFT JOIN identity.account t ON t.user_id=CASE WHEN instr(l.action,':')>0 "
+                    "THEN substr(l.action,instr(l.action,':')+1) ELSE '' END" + where +
+                    (" ORDER BY l.rowid DESC" if snapshot else " ORDER BY audit_micros(l.ts) DESC,l.rowid DESC LIMIT ? OFFSET ?"))
+                if not snapshot:
+                    values.extend((limit + 1, offset))
+                rows = [] if snapshot and not scanned else con.execute(query, values).fetchall()
+                courses = [] if snapshot else [dict(row) for row in con.execute("SELECT course_id,name FROM main.course ORDER BY course_id")]
+            except sqlite3.OperationalError as error:
+                if snapshot and "interrupted" in str(error).lower():
+                    raise ServiceError(503, "FILTER_SNAPSHOT_TIMEOUT", "读取留痕耗时过长，请先按日期或课程缩小范围后再筛选。") from None
+                raise
+            finally:
+                if snapshot:
+                    con.set_progress_handler(None, 0)
+        # Release each short read transaction before formatting the rows.
+        entries = []
+        for row in (rows if snapshot else rows[:limit]):
+            action, _, target = row["action"].partition(":")
+            account_target = target if action in {"account.create", "account.update", "account.password"} else ""
+            term_target = target if action in {"term.create", "term.delete"} and re.fullmatch(r"(?!0000)[0-9]{4}[春秋]", target) else ""
+            account_change = None
+            if action == "account.update" and row["stat_type"]:
+                try:
+                    candidate = json.loads(row["stat_type"])
+                    if (isinstance(candidate, dict) and set(candidate) == {"from", "to"}
+                            and all(isinstance(value, str) and re.fullmatch(r"[a-z0-9_.-]{3,64}", value)
+                                    for value in candidate.values())):
+                        account_change = candidate
+                except (TypeError, ValueError):
+                    pass
+            entry = {"at": shanghai_stamp(row["ts"]),
+                "actor": row["username"] or ("系统" if row["actor"] == "system:bootstrap" else "历史账号"),
+                "actorId": row["actor"] if re.fullmatch(r"[a-f0-9]{32}", row["actor"]) else None,
+                "action": ACTIONS.get(action, "历史操作"), "target": row["name"] or term_target or (row["target_username"] if row["target_username"] is not None else "系统"),
+                "targetId": account_target if re.fullmatch(r"[a-f0-9]{32}", account_target) else None,
+                "courseId": row["course_id"],
+                "accountChange": account_change,
+                "epsCost": row["eps_cost_micros"] / 1_000_000}
+            if snapshot:
+                entry.update(sortMicros=str(epoch_micros(row["ts"])), sortRowid=str(row["audit_rowid"]))
+            entries.append(entry)
+        if snapshot:
+            return {"entries": entries, "next": next_cursor, "watermark": str(watermark or 0)}
+        return {"entries": entries, "next": offset + limit if len(rows) > limit else None, "courses": courses}
+
+    def filter_labels(self, token, body):
+        if not isinstance(body, dict) or set(body) != {"rowids"} or not isinstance(body["rowids"], list):
+            raise invalid()
+        if not 1 <= len(body["rowids"]) <= 200:
+            raise invalid("筛选名称请求须包含 1–200 条留痕。")
+        rowids = {cursor_number(value) for value in body["rowids"]}
+        with self.auth._operation(token, "audit.read") as (con, actor):
+            require_permission(actor, "audit:read")
+            revision_key = hashlib.sha256(("taces-audit-revision-key:" + actor["password_hash"]).encode("utf-8")).digest()
+            deadline = monotonic() + FILTER_SNAPSHOT_SECONDS
+            con.set_progress_handler(lambda: int(monotonic() > deadline), 1000)
+            try:
+                placeholders = ','.join('?' for _ in rowids)
+                witnesses = con.execute(
+                    f"SELECT rowid AS audit_rowid,actor,action,course_id FROM main.audit_log WHERE rowid IN ({placeholders})",
+                    tuple(rowids),
+                ).fetchall()
+                if len(witnesses) != len(rowids):
+                    raise invalid("部分留痕不存在，请重新加载筛选数据。")
+                all_accounts = con.execute("SELECT user_id,username FROM identity.account ORDER BY user_id").fetchall()
+                all_courses = con.execute("SELECT course_id,name FROM main.course ORDER BY course_id").fetchall()
+            except sqlite3.OperationalError as error:
+                if "interrupted" in str(error).lower():
+                    raise ServiceError(503, "FILTER_SNAPSHOT_TIMEOUT", "读取筛选名称耗时过长，请缩小日期或课程范围后重试。") from None
+                raise
+            finally:
+                con.set_progress_handler(None, 0)
+        accounts = {row["user_id"]: row["username"] for row in all_accounts}
+        courses = {row["course_id"]: row["name"] for row in all_courses}
+        witnessed_accounts, witnessed_courses = set(), set()
+        for row in witnesses:
+            if re.fullmatch(r"[a-f0-9]{32}", row["actor"]):
+                witnessed_accounts.add(row["actor"])
+            action, _, target = row["action"].partition(":")
+            if action in {"account.create", "account.update", "account.password"} and re.fullmatch(r"[a-f0-9]{32}", target):
+                witnessed_accounts.add(target)
+            if row["course_id"]:
+                witnessed_courses.add(row["course_id"])
+        digest = hmac.new(revision_key, b"taces-audit-labels-v1:" + token.encode("ascii"), hashlib.sha256)
+        for group, rows in ((b"accounts", all_accounts), (b"courses", all_courses)):
+            digest.update(group)
+            for row in rows:
+                for value in row:
+                    encoded = value.encode("utf-8")
+                    digest.update(len(encoded).to_bytes(4, "big"))
+                    digest.update(encoded)
+        return {"accounts": {value: accounts.get(value) for value in witnessed_accounts},
+                "courses": {value: courses.get(value) for value in witnessed_courses}, "revision": digest.hexdigest()}

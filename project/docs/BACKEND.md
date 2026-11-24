@@ -79,6 +79,7 @@ metadata.db（main） + identity.db + evaluation.db
 | POST /api/auth/logout | 会话 + X-CSRF-Token | 撤销当前会话并清 Cookie |
 | POST /api/auth/password | 会话 + CSRF + 当前密码 | 改密并撤销本人全部会话 |
 | GET /api/admin/accounts | 管理员 | 按 limit / offset 列账号，不返回密码散列 |
+| GET /api/admin/accounts/filter-snapshot | 管理员 | 一次一致性读取完整账号，供跨分页筛选 |
 | POST /api/admin/accounts | 管理员 + CSRF | 创建员工账号 |
 | PATCH /api/admin/accounts/<user_id> | 管理员 + CSRF | 修改角色、状态或密码，撤销目标全部会话 |
 | GET /api/courses | 管理员或教师 | 管理员读全部元信息，教师只读本人课程 |
@@ -95,6 +96,8 @@ metadata.db（main） + identity.db + evaluation.db
 | GET /api/courses/<course_id>/statistics | 课程所属教师 | 门槛拒绝200，发布与预算/审计同事务，缓存免费 |
 | GET/PATCH /api/admin/config | 管理员，PATCH需CSRF | values/ranges/units；非法值422并带field |
 | GET /api/admin/audit | 管理员/审计员 | 已翻译日志、上海时间、分页和独立课程筛选项 |
+| GET /api/admin/audit/filter-snapshot | 管理员/审计员 | 固定记录范围后按日期/课程分批读取留痕 |
+| POST /api/admin/audit/filter-labels | 管理员/审计员+CSRF | 按见证留痕读取关联名称及版本标识 |
 | GET /api/courses/<course_id>/export | 课程所属教师 | format=csv/pdf，复用已发布快照，导出留痕且免费 |
 
 账号响应仅包含 user_id、username、role、is_active、created_at。账号字段见 AUTH.md，业务字段见 API_CONTRACT.md。
@@ -305,6 +308,8 @@ GET/PATCH /api/admin/config只允许管理员；PATCH还需CSRF。返回values/r
 epsilonTotal明确设置时更新每课总上限和新课程默认值，保留已消费整数微单位；若低于任一已消费金额，整笔拒绝。epsilon/k实际变化才增加策略revision；仅改总上限不使同数据缓存失效。配置、所有课账本、成功审计同事务回滚。
 
 GET /api/admin/audit允许管理员与审计员；教师403。返回entries/next/courses，courses独立查询为[{course_id,name}]，不绕过课程API授权。日志映射固定中文动作、当前账号、不可变员工ID和Asia/Shanghai时间；账号改号时追加记录旧账号与新账号，账号操作提供目标ID，课程操作转为课程名。早期记录未保存当时账号，当前账号映射不代表历史值。历史未知动作显示“历史操作”，不存在的历史账号显示“历史账号”。不返回密码/令牌/评价码/开放题原文。
+
+账号筛选一次读取全部公开账号字段，避免改名时跨批混入不同状态；留痕筛选用 rowid 水位线固定记录范围，再按游标分批读取，每批重新验证权限。留痕先确定未过滤的 rowid 区间，再在区间内应用日期/课程条件，即使整批无匹配也继续推进；单批 SQL 读取超过 2 秒会中止并返回 `FILTER_SNAPSHOT_TIMEOUT`。前端收齐后按精确微秒与 rowid 排序，再按见证留痕分批查询关联名称；名称接口只返回见证行出现的账号/课程，并以会话绑定的 HMAC 版本标识检测批次间变化。版本密钥由当前账号的服务器端密码验证串派生，依赖该验证串不向低权限调用方泄露。数据规模很大时，浏览器的传输和内存开销仍随记录数增长；名称版本核对每批需读取账号与课程名称，大型库可能超时。
 支持from/to（YYYY-MM-DD本地日期或带时区ISO时间，最多六位小数秒）、course、limit（默认50，1–100）、offset（0–2147483647）。日期from含当天00:00，日期to含整天；ISO时间to含该时刻，拒绝无时区时间、超出微秒精度和反向范围。按整数UTC微秒比较与倒序，时间相同时按插入顺序倒序；next为下一页offset或null。未知/重复查询键和非法过滤400；查询本身不写审计，不递归留痕。
 预算JSON小数在解析时保留Decimal，先验证原始十进制范围和微单位可表示性，再转整数；不先经float舍入。审计过滤不使用会舍入至毫秒的julianday。
 极端指数导致Decimal无法表示时仍按原字段返回422；未知字段名含不可编码Unicode时以安全的field=request返回422，避免错误响应本身编码失败。

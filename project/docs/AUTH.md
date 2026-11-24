@@ -62,6 +62,7 @@ JSON 接口拒绝未知字段和错误类型；账号响应不含密码散列或
 | `POST /api/auth/logout` | 会话 Cookie + CSRF 头 | `logged_out: true`；撤销当前会话 |
 | `POST /api/auth/password` | JSON：`current_password`, `new_password`；Cookie + CSRF 头 | `login_required: true`；撤销本人全部会话 |
 | `GET /api/admin/accounts` | 管理员 Cookie；可选 `limit`（1–100，默认 100）、`offset`（非负整数，至多 9 位） | `accounts` 列表，按登录账号排序 |
+| `GET /api/admin/accounts/filter-snapshot` | 管理员 Cookie；不接受查询参数 | 一次一致性读取的全部 `accounts`，供表格筛选 |
 | `POST /api/admin/accounts` | 管理员 Cookie + CSRF 头；JSON：`username`, `display_name`, `password`, `role` | 201，`account` |
 | `PATCH /api/admin/accounts/<user_id>` | 管理员 Cookie + CSRF 头；JSON：`username`、`display_name`、`role`、布尔 `is_active`、`password` 中至少一项 | `account` |
 | `GET /api/courses` | 管理员或教师 Cookie | `courses`，教师仅看到本人课程 |

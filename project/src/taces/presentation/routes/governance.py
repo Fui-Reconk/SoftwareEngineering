@@ -9,7 +9,7 @@ from taces.business.audit.service import AuditService
 from taces.business.config.service import ConfigService
 from taces.business.errors import ServiceError
 from taces.business.auth.service import invalid
-from .auth import protected, service, token
+from .auth import payload, protected, service, token
 
 
 governance = Blueprint("governance", __name__)
@@ -51,3 +51,17 @@ def audit_list():
     if any(len(request.args.getlist(key)) != 1 for key in request.args):
         raise invalid()
     return jsonify(data=AuditService(database(), service()).list(token(), request.args.to_dict()))
+
+
+@governance.get("/admin/audit/filter-snapshot")
+@protected()
+def audit_filter_snapshot():
+    if set(request.args) - {"from", "to", "course", "watermark", "before"} or any(len(request.args.getlist(key)) != 1 for key in request.args):
+        raise invalid()
+    return jsonify(data=AuditService(database(), service()).list(token(), request.args.to_dict(), snapshot=True))
+
+
+@governance.post("/admin/audit/filter-labels")
+@protected(write=True)
+def audit_filter_labels():
+    return jsonify(data=AuditService(database(), service()).filter_labels(token(), payload({"rowids"})))

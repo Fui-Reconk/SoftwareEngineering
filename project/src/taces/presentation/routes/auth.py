@@ -109,6 +109,14 @@ def accounts():
     return jsonify(data={"accounts": service().list_accounts(token(), int(limit), int(offset))})
 
 
+@auth.get("/admin/accounts/filter-snapshot")
+@protected()
+def account_filter_snapshot():
+    if request.args:
+        raise invalid()
+    return jsonify(data=service().account_filter_snapshot(token(), request.args.to_dict()))
+
+
 @auth.post("/admin/accounts")
 @protected(write=True)
 def create_account():

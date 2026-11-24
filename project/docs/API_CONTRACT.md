@@ -19,6 +19,9 @@
 | `GET /api/auth/me` | 已有 | `{account, csrf_token, expires_at}` |
 | `POST /api/auth/logout` | 已有 | `{logged_out: true}` |
 | `POST /api/auth/password` | 已有 | `{login_required: true}`；撤销本人全部会话 |
+| `GET /api/admin/accounts/filter-snapshot` | 已有 | 管理员专用；一次读取全部账号，返回 `{accounts}`，不接受查询参数 |
+| `GET /api/admin/audit/filter-snapshot` | 已有 | 管理员/审计员；接受 `from`、`to`、`course`，分批返回 `{entries, watermark, next}` |
+| `POST /api/admin/audit/filter-labels` | 已有 | 管理员/审计员 + CSRF；请求 `{rowids: ["123", ...]}`，仅返回这些留痕中出现的账号与课程名称及 `revision` |
 | `GET /api/courses` | 已有 | `{courses: [{course_id, name, teacher_id, term}]}`，教师只看到本人的课 |
 | `GET /api/admin/courses` | 已有 | 管理员专用 `{courses: [{course_id, name, teacher_id, term, closes_at, dimensions: [{name, weight}]}]}`，不返回评价码 |
 | `GET /api/admin/terms` | 已有 | 管理员专用 `{terms: ["2027春", "2026秋"], course_counts: {"2027春": 0, "2026秋": 2}, legacy_terms: [{term: "旧学期", course_count: 1}]}` |
@@ -29,6 +32,8 @@
 **审计员调不了 `GET /api/courses`**（`list_courses` 只放行 admin 与有 `courses:own` 的教师），页面不要对审计员发这个请求。
 
 学期采用自然年份 `0001`–`9999` 加 `春` 或 `秋`，例如 `2026秋`；新建和更改课程时服务端校验该格式，并将新值登记为可复用学期。`terms` 按年份倒序、同年秋季在前，`course_counts` 统计各规范学期的当前课程数；未登记的历史标签和课程数位于 `legacy_terms`。新建学期返回 201，重复创建返回 200；学期即使未用于课程也会保留。删除不存在的学期返回 404 `TERM_NOT_FOUND`，有课程时不删除；删除与审计在同一事务。历史课程的原学期和历史快照不会迁移改写；更新课程时可不传学期，或原样传回当前历史学期。
+
+账号筛选快照在一次一致性读取中取得全部公开账号字段。留痕筛选首次请求确定记录水位线，后续请求同时传回十进制字符串 `watermark` 与上次的 `next` 作为 `before`；`next: null` 才表示读取完成。每批最多扫描 1000 条，读取期间新增的记录不会混入；日期/课程条件须在所有分批中保持一致，返回排序用的精确微秒、rowid 字符串及课程标识。每批单独验证权限；单批读取耗时超过 2 秒返回 503 `FILTER_SNAPSHOT_TIMEOUT`。前端收齐后以每批最多 200 条见证留痕查询当前名称，核对所有 `revision` 一致后再筛选；名称接口不能查询未在这些留痕中出现的账号。页面复用结果并允许主动刷新。
 
 ## 业务契约与实现状态
 
@@ -121,12 +126,12 @@
 ```json
 { "entries": [{ "at": "2026-06-30T10:13:00+08:00", "actor": "001234",
                 "actorId": "0123456789abcdef0123456789abcdef", "action": "登录", "target": "系统",
-                "targetId": null, "accountChange": null, "epsCost": 0 }],
+                "targetId": null, "courseId": null, "accountChange": null, "epsCost": 0 }],
   "next": 50,
   "courses": [{ "course_id": "SE201-03", "name": "数据结构" }] }
 ```
 
-`actor` 是关联员工的当前登录账号，`actorId` 为不变的员工标识（系统或未知标识为 null）；账号操作另提供 `targetId`。修改登录账号时 `accountChange` 记录 `{from, to}`，以便区分号码重新分配前后的记录；早期记录未保存当时账号，不能追溯出当时的登录账号。
+`actor` 是关联员工的当前登录账号，`actorId` 为不变的员工标识（系统或未知标识为 null）；账号操作另提供 `targetId`，课程操作提供 `courseId`。修改登录账号时 `accountChange` 记录 `{from, to}`，以便区分号码重新分配前后的记录；早期记录未保存当时账号，不能追溯出当时的登录账号。
 
 - `actor`、`action` 已翻译成人与中文；`at` 是 `Asia/Shanghai` 的 ISO 时间。前端只填槽，不自建动作字典。
 - `courses` 由这个接口自己返回，因为审计员只有 `audit:read`，调不了 `/api/courses`。
@@ -150,3 +155,5 @@ from/to支持上海本地YYYY-MM-DD日期和带时区ISO时间（最多六位小
 2026-11-03 · 学期管理 · 新增管理员学期列表与新建接口；新课程及变更后的学期使用四位年份加春/秋，旧课程保持原值。
 
 2026-11-03 · 学期管理 · 列表增加课程数量及历史学期统计；新增仅可删除无关联课程学期的接口。
+
+2026-11-03 · 表格筛选 · 新增账号与留痕完整筛选快照接口，原分页接口保持兼容。

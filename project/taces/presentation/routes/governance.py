@@ -1,8 +1,9 @@
 """Administrator configuration and self-contained auditor queries."""
 
 from decimal import Decimal, DecimalException
+from io import BytesIO
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import Blueprint, current_app, jsonify, request, send_file
 from werkzeug.exceptions import BadRequest
 
 from taces.business.audit.service import AuditService
@@ -51,6 +52,19 @@ def audit_list():
     if any(len(request.args.getlist(key)) != 1 for key in request.args):
         raise invalid()
     return jsonify(data=AuditService(database(), service()).list(token(), request.args.to_dict()))
+
+
+@governance.post("/admin/audit/export")
+@protected(write=True)
+def audit_export():
+    if request.args:
+        raise invalid()
+    # Export carries the selected options from every filtered column.
+    request.max_content_length = 1024 * 1024
+    content, filename = AuditService(database(), service()).export_csv(
+        token(), payload((), {"from", "to", "course", "columns"}))
+    return send_file(BytesIO(content), mimetype="text/csv", as_attachment=True,
+                     download_name=filename, max_age=0, etag=False)
 
 
 @governance.get("/admin/audit/filter-snapshot")

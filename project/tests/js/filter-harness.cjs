@@ -5,6 +5,8 @@ function createHarness() {
   const controller = {
     apply: rows => matchingRows(rows, spec.columns, selected),
     hasFilters: () => Object.values(selected).some(values => values.size),
+    selections: () => Object.fromEntries(Object.entries(selected)
+      .filter(([, values]) => values.size).map(([key, values]) => [key, [...values]])),
     setDisabled(value) { disabled = value; },
     refresh() {},
     close() { spec.onClose?.(); },

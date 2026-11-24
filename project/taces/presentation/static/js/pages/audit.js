@@ -9,6 +9,8 @@
   const loadMore = document.getElementById('loadMore');
   const retry = document.getElementById('auditRetry');
   const clearFilters = document.getElementById('auditClearFilters');
+  const exportButton = document.getElementById('auditExport');
+  const exportStatus = document.getElementById('auditExportStatus');
   const courseFilter = document.getElementById('courseFilter');
   const fromInput = document.getElementById('fromDate');
   const toInput = document.getElementById('toDate');
@@ -16,6 +18,7 @@
   let offset = 0, nextOffset = null, version = 0;
   let loading = false, loaded = false, retryKind = 'reset', allPages = null, failed = false;
   let sessionReady = false;
+  let exporting = false;
   let session = null;
   let entries = [];
   let visibleLimit = LIMIT;
@@ -67,6 +70,7 @@
   function updateControls() {
     loadMore.disabled = retry.disabled = loading;
     clearFilters.disabled = loading;
+    exportButton.disabled = loading || !loaded || exporting;
     tableFilters?.setDisabled(loading || !loaded);
   }
 
@@ -124,6 +128,39 @@
     if (fromInput.value) params.set('from', fromInput.value);
     if (toInput.value) params.set('to', toInput.value);
     return params;
+  }
+
+  async function exportCsv() {
+    if (exportButton.disabled) return;
+    exporting = true;
+    updateControls();
+    exportStatus.hidden = false;
+    exportStatus.className = 'caption audit-export-status';
+    exportStatus.textContent = '正在生成审计 CSV…';
+    try {
+      const body = Object.fromEntries(queryParams());
+      body.columns = tableFilters?.selections() || {};
+      const file = await window.API.downloadWithMetadata('/api/admin/audit/export', body);
+      const url = window.URL.createObjectURL(file.blob);
+      try {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = file.filename || '审计留痕.csv';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      } finally {
+        window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
+      }
+      exportStatus.textContent = '审计 CSV 已生成。';
+    } catch (failure) {
+      if (failure.status === 401) showFailure(failure, 'reset');
+      exportStatus.className = 'caption audit-export-status form-error';
+      exportStatus.textContent = failure.message || '审计导出失败，请重试。';
+    } finally {
+      exporting = false;
+      updateControls();
+    }
   }
 
   async function currentAuditAccess({ signal, isCurrent = () => true } = {}) {
@@ -405,6 +442,7 @@
   courseFilter.addEventListener('change', reload);
   fromInput.addEventListener('change', reload);
   toInput.addEventListener('change', reload);
+  exportButton.addEventListener('click', exportCsv);
   updateControls();
   window.SHELL.ready.then(result => {
     if (!result) return;

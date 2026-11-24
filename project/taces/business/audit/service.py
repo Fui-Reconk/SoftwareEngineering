@@ -1,8 +1,10 @@
 """Role-controlled audit projection; no evaluation text or staff secrets."""
 
+import csv
 from datetime import datetime, time, timedelta, timezone
 import hashlib
 import hmac
+from io import StringIO
 import json
 import re
 import sqlite3
@@ -10,9 +12,10 @@ from time import monotonic
 
 from taces.business.auth.policy import require_permission
 from taces.business.auth.service import invalid
+from taces.business.common import identifier, write_audit
 from taces.business.errors import ServiceError
+from taces.business.export.service import csv_cell
 from taces.business.filter_cursor import cursor_number, cursor_pair
-from taces.business.common import identifier
 from taces.business.timezone import SHANGHAI, shanghai_stamp
 
 
@@ -21,7 +24,11 @@ ACTIONS = {"account.create": "创建账号", "account.update": "修改账号", "
            "course.create": "创建课程", "course.update": "修改课程", "codes.issue": "发行评价码",
            "term.create": "创建学期", "term.delete": "删除学期",
            "statistics.publish": "发布统计", "statistics.read": "读取统计", "statistics.refused": "暂缓发布",
-           "privacy.configure": "修改隐私参数", "export.csv": "导出CSV", "export.pdf": "导出PDF"}
+           "privacy.configure": "修改隐私参数", "export.csv": "导出CSV", "export.pdf": "导出PDF",
+           "audit.export.csv": "导出审计CSV"}
+
+CSV_FIELDS = ("时间", "操作者", "用户ID", "动作", "对象", "课程编号", "目标账号ID", "统计类型", "消耗 ε")
+STATISTICS_ACTIONS = {"发布统计", "读取统计", "暂缓发布", "导出CSV", "导出PDF"}
 
 FILTER_SNAPSHOT_BATCH = 1_000
 FILTER_SNAPSHOT_SECONDS = 2.0
@@ -66,19 +73,38 @@ def epoch_micros(value):
         return None
 
 
+def export_options(entry):
+    """Use the same column values as the audit table's filter controls."""
+    actor = f"account:{entry['actorId']}" if entry["actorId"] else f"label:{entry['actor']}"
+    change = entry["accountChange"]
+    if change:
+        target = f"change:{change['from']}\x1f{change['to']}\x1f{entry['targetId'] or ''}"
+    elif entry["courseId"]:
+        target = f"course:{entry['courseId']}"
+    elif entry["targetId"]:
+        target = f"account:{entry['targetId']}"
+    else:
+        target = f"label:{entry['target'] or '-'}"
+    cost = f"{entry['epsCost']:.6f}".rstrip("0").rstrip(".")
+    return {"actor": actor, "action": entry["action"], "target": target, "cost": cost}
+
+
 class AuditService:
     def __init__(self, database, auth):
         self.database = database
         self.auth = auth
 
-    def list(self, token, filters, *, snapshot=False):
+    def list(self, token, filters, *, snapshot=False, unpaginated=False):
         with self.auth._operation(token, "audit.read") as (con, actor):
             require_permission(actor, "audit:read")
-            allowed = {"from", "to", "course"} | ({"watermark", "before"} if snapshot else {"limit", "offset"})
+            paged = not snapshot and not unpaginated
+            allowed = {"from", "to", "course"}
+            if snapshot:
+                allowed.update(("watermark", "before"))
+            elif paged:
+                allowed.update(("limit", "offset"))
             if filters.keys() - allowed:
                 raise invalid()
-            limit = None if snapshot else page_number(filters.get("limit", "50"), 1, 100)
-            offset = 0 if snapshot else page_number(filters.get("offset", "0"), 0, 2**31 - 1)
             watermark, before = cursor_pair(filters) if snapshot else (None, None)
             start = date_bound(filters["from"])[0] if filters.get("from") else None
             end, exclusive = date_bound(filters["to"], end=True) if filters.get("to") else (None, False)
@@ -123,11 +149,14 @@ class AuditService:
                     "LEFT JOIN main.course c ON c.course_id=l.course_id "
                     "LEFT JOIN identity.account t ON t.user_id=CASE WHEN instr(l.action,':')>0 "
                     "THEN substr(l.action,instr(l.action,':')+1) ELSE '' END" + where +
-                    (" ORDER BY l.rowid DESC" if snapshot else " ORDER BY audit_micros(l.ts) DESC,l.rowid DESC LIMIT ? OFFSET ?"))
-                if not snapshot:
+                    (" ORDER BY l.rowid DESC" if snapshot else " ORDER BY audit_micros(l.ts) DESC,l.rowid DESC"))
+                if paged:
+                    limit = page_number(filters.get("limit", "50"), 1, 100)
+                    offset = page_number(filters.get("offset", "0"), 0, 2**31 - 1)
+                    query += " LIMIT ? OFFSET ?"
                     values.extend((limit + 1, offset))
                 rows = [] if snapshot and not scanned else con.execute(query, values).fetchall()
-                courses = [] if snapshot else [dict(row) for row in con.execute("SELECT course_id,name FROM main.course ORDER BY course_id")]
+                courses = [dict(row) for row in con.execute("SELECT course_id,name FROM main.course ORDER BY course_id")] if paged else []
             except sqlite3.OperationalError as error:
                 if snapshot and "interrupted" in str(error).lower():
                     raise ServiceError(503, "FILTER_SNAPSHOT_TIMEOUT", "读取留痕耗时过长，请先按日期或课程缩小范围后再筛选。") from None
@@ -137,7 +166,7 @@ class AuditService:
                     con.set_progress_handler(None, 0)
         # Release each short read transaction before formatting the rows.
         entries = []
-        for row in (rows if snapshot else rows[:limit]):
+        for row in (rows[:limit] if paged else rows):
             action, _, target = row["action"].partition(":")
             account_target = target if action in {"account.create", "account.update", "account.password"} else ""
             term_target = target if action in {"term.create", "term.delete"} and re.fullmatch(r"(?!0000)[0-9]{4}[春秋]", target) else ""
@@ -164,7 +193,40 @@ class AuditService:
             entries.append(entry)
         if snapshot:
             return {"entries": entries, "next": next_cursor, "watermark": str(watermark or 0)}
+        if unpaginated:
+            return {"entries": entries}
         return {"entries": entries, "next": offset + limit if len(rows) > limit else None, "courses": courses}
+
+    def export_csv(self, token, body):
+        filters = {key: value for key, value in body.items() if key != "columns"}
+        columns = body.get("columns", {})
+        if (any(not isinstance(value, str) for value in filters.values())
+                or not isinstance(columns, dict) or columns.keys() - {"actor", "action", "target", "cost"}
+                or any(not isinstance(values, list) or any(not isinstance(value, str) for value in values)
+                       for values in columns.values())):
+            raise invalid()
+        selected = {key: set(values) for key, values in columns.items() if values}
+        entries = self.list(token, filters, unpaginated=True)["entries"]
+        buffer = StringIO(newline="")
+        writer = csv.writer(buffer)
+        writer.writerow(CSV_FIELDS)
+        for entry in entries:
+            options = export_options(entry)
+            if any(options[key] not in values for key, values in selected.items()):
+                continue
+            change = entry["accountChange"]
+            target = f"{change['from']} → {change['to']}" if change else entry["target"] or "-"
+            writer.writerow(map(csv_cell, (
+                entry["at"], entry["actor"], entry["actorId"], entry["action"], target,
+                entry["courseId"], entry["targetId"],
+                "课程聚合快照" if entry["action"] in STATISTICS_ACTIONS else "",
+                options["cost"],
+            )))
+        content = buffer.getvalue().encode("utf-8-sig")
+        with self.auth._operation(token, "audit.export.csv", write=True) as (con, actor):
+            require_permission(actor, "audit:read")
+            write_audit(con, actor["user_id"], "audit.export.csv", course_id=filters.get("course") or None)
+        return content, f"审计留痕_{datetime.now(SHANGHAI):%Y%m%d_%H%M%S}.csv"
 
     def filter_labels(self, token, body):
         if not isinstance(body, dict) or set(body) != {"rowids"} or not isinstance(body["rowids"], list):

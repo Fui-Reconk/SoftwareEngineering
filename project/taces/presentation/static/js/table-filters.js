@@ -237,6 +237,8 @@
     return {
       apply: rows => matchingRows(rows, columns, chosen),
       hasFilters: () => columns.some(column => chosen[column.key].size > 0),
+      selections: () => Object.fromEntries(Object.entries(chosen)
+        .filter(([, values]) => values.size).map(([key, values]) => [key, [...values]])),
       clearAll() {
         columns.forEach(column => { chosen[column.key].clear(); previousLabels[column.key].clear(); });
         cachedOptions = null;

@@ -21,7 +21,7 @@ function node() {
 }
 
 async function render({ failSnapshot = null, pauseSnapshot = false, pauseLabels = false, pauseSessionCheck = false, holdShell = false, sourceRecords = null, onFirstSnapshot = null, onLabelsCall = null } = {}) {
-  const elements = new Map(), requests = [], redirects = [];
+  const elements = new Map(), requests = [], redirects = [], exports = [], downloads = [];
   const filters = createHarness();
   const element = id => { if (!elements.has(id)) elements.set(id, node()); return elements.get(id); };
   const records = sourceRecords || Array.from({ length: 53 }, (_, index) => ({
@@ -92,20 +92,49 @@ async function render({ failSnapshot = null, pauseSnapshot = false, pauseLabels 
       if (entry.courseId) courses[entry.courseId] = records.find(item => item.courseId === entry.courseId).target;
     });
     return { accounts, courses, revision: String(revision).padStart(64, '0') };
+  }, async downloadWithMetadata(route, body) {
+    exports.push({ route, body: JSON.parse(JSON.stringify(body)) });
+    return { blob: {}, filename: '审计留痕.csv' };
   } };
   const context = vm.createContext({ URLSearchParams, AbortController,
-    document: { getElementById: element, createElement: node, querySelector: () => csrfMeta },
+    document: { getElementById: element, querySelector: () => csrfMeta, body: node(),
+      createElement(tag) {
+        const created = node();
+        if (tag === 'a') {
+          created.click = () => downloads.push(created.download);
+          created.remove = () => {};
+        }
+        return created;
+      } },
     window: { SHELL: { ready: shell }, API, TacesTableFilters: filters.api,
+      URL: { createObjectURL: () => 'blob:audit', revokeObjectURL() {} }, setTimeout(callback) { callback(); },
       location: { replace(url) { redirects.push(url); } } } });
   const script = path.join(__dirname, '../../taces/presentation/static/js/pages/audit.js');
   vm.runInContext(readFileSync(script, 'utf8'), context);
   await tick();
-  return { elements, requests, redirects, filters, release, releaseLabels, releaseSessionCheck, releaseShell,
+  return { elements, requests, redirects, exports, downloads, filters, release, releaseLabels, releaseSessionCheck, releaseShell,
     failSnapshot(failure) { nextSnapshotFailure = failure; }, pauseSnapshot() { pauseSnapshot = true; },
     failCurrentSession(failure) { currentSessionFailure = failure; }, mutateRecords(change) { change(records); revision++; },
     failLabelsCsrf() { csrfFailure = true; }, setCsrf(value) { csrfMeta.content = value; }, get csrf() { return csrfMeta.content; },
     get signal() { return lastSignal; } };
 }
+
+test('audit download carries the current range and all selected column filters', async () => {
+  const view = await render();
+  view.elements.get('fromDate').value = '2026-11-01';
+  view.elements.get('toDate').value = '2026-11-02';
+  view.elements.get('courseFilter').value = 'c1';
+  await view.elements.get('fromDate').events.change();
+  await view.filters.ensure();
+  view.filters.set('action', ['发布统计', '读取统计']);
+  view.filters.set('actor', ['label:late-user']);
+  await view.elements.get('auditExport').events.click();
+  assert.deepEqual(view.exports, [{ route: '/api/admin/audit/export', body: {
+    from: '2026-11-01', to: '2026-11-02', course: 'c1',
+    columns: { action: ['发布统计', '读取统计'], actor: ['label:late-user'] },
+  } }]);
+  assert.deepEqual(view.downloads, ['审计留痕.csv']);
+});
 
 test('audit filters remain disabled until the session and first page finish loading', async () => {
   const view = await render({ holdShell: true });

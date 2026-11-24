@@ -1,5 +1,5 @@
 # Web framework: routes, templates, sessions, and JSON responses.
-Flask
+Flask>=3.1
 
 # Password hashing, imported directly by the framework-independent auth service.
 Werkzeug

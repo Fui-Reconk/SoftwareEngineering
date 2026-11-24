@@ -127,9 +127,9 @@ window.API = (() => {
     download: (path) => USE_MOCK
       ? Promise.reject(new APIError(501, 'MOCK_UNAVAILABLE', '模拟模式不支持导出，请连接实际服务。'))
       : fromServer(path, 'GET', undefined, true),
-    downloadWithMetadata: (path) => USE_MOCK
+    downloadWithMetadata: (path, body) => USE_MOCK
       ? Promise.reject(new APIError(501, 'MOCK_UNAVAILABLE', '模拟模式不支持导出，请连接实际服务。'))
-      : fromServer(path, 'GET', undefined, 'metadata'),
+      : fromServer(path, body === undefined ? 'GET' : 'POST', body, 'metadata'),
     post: (path, body, options) => request('POST', path, body, options),
     patch: (path, body) => request('PATCH', path, body),
     delete: (path) => request('DELETE', path),
